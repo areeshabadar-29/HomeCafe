@@ -8,11 +8,14 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     allowedHosts: true,
-    // Proxies /api/* to the backend during standalone Vite dev so the frontend
-    // can call relative paths without hardcoding a host:port.
+    // Proxies /api/* and /uploads/* to the backend during standalone Vite dev.
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
         changeOrigin: true,
       },
     },

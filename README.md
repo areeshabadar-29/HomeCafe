@@ -40,11 +40,26 @@ HomeCafe connects neighborhood home cooks with nearby customers through unique `
    You can now inspect all tables (`users`, `cafes`, `categories`, `foods`, `orders`, `order_items`, `subscriptions`, `subscription_payments`, `promotions`) directly in SSMS.
 
 4. **Start the app**:
-   From the project root:
-   ```bash
-   npm run dev
-   ```
-   Open `http://localhost:3000`.
+   - **Option A — Two terminals (recommended on Windows for live reload)**:
+     - Terminal 1 (Backend API on port `3000`):
+       ```bash
+       cd backend
+       npm run dev
+       ```
+     - Terminal 2 (Frontend UI, opens on `http://localhost:3001` and proxies `/api` to `3000`):
+       ```bash
+       cd frontend
+       npm run dev
+       ```
+     - Open the **Vite URL** (`http://localhost:3001`, or whichever port Vite prints) in your browser — **not** `http://localhost:3000`.
+   - **Option B — Single server on port `3000`**:
+     ```bash
+     cd frontend
+     npm run build
+     cd ../backend
+     npm start
+     ```
+     Then open `http://localhost:3000`.
 
 5. **Claim Super Admin**:
    Visit `/admin` (or `/login` → **Super Admin Setup**) on first run to claim your Super Admin account, or set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSCODE` in `.env`.
