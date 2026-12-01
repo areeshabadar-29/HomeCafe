@@ -2,50 +2,60 @@ import { Link } from 'react-router-dom';
 import { formatCurrency } from '../../utils/format';
 import AddToCartButton from '../cart/AddToCartButton.jsx';
 
-/**
- * Customer-facing dish card. Distinct from FoodCard, which is the owner's
- * management view with editing controls — this one is read-only and links
- * through to the dish detail page.
- *
- * `cafeId`/`cafeName` are optional overrides for pages (like the café
- * profile) that already know the café and don't get it embedded on each
- * food record — search results do embed `food.cafe`, so those pages can
- * omit the props.
- */
-function PublicFoodCard({ food, showCafe = false, cafeId, cafeName }) {
+function PublicFoodCard({ food, showCafe = false, cafeId, cafeName, cafeSlug }) {
   const soldOut = food.availableQuantity === 0;
+  const stockMax = Math.max(12, food.availableQuantity);
+  const stockPercent = Math.min(100, Math.round((food.availableQuantity / stockMax) * 100));
 
   return (
     <article className={`food-card ${soldOut ? 'food-card--disabled' : ''}`}>
       <Link to={`/foods/${food.id}`} className="food-card__link">
-        {food.imageUrl && <img src={food.imageUrl} alt="" className="food-card__image" />}
+        {food.imageUrl ? (
+          <img
+            src={food.imageUrl}
+            alt={food.name}
+            className="food-card__image"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div className="food-card__image food-card__image--empty">
+            <span>{food.name.slice(0, 1).toUpperCase()}</span>
+          </div>
+        )}
 
         <div className="food-card__body">
           <header className="food-card__header">
             <h3>{food.name}</h3>
-            <strong>{formatCurrency(food.price)}</strong>
+            <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
           </header>
 
           <p className="food-card__meta">
-            {showCafe && food.cafe ? food.cafe.name : food.categoryName || 'Uncategorised'}
+            {showCafe && food.cafe ? food.cafe.name : food.categoryName || 'Homemade'}
             {food.preparationTimeMinutes ? ` · ${food.preparationTimeMinutes} min` : ''}
-            {soldOut && ' · Sold out'}
+            {soldOut ? ' · Sold out' : ` · ${food.availableQuantity} plates left`}
           </p>
 
-          {food.description && <p>{food.description}</p>}
+          <div className="stock-bar" aria-hidden="true">
+            <div className="stock-bar__fill" style={{ width: `${stockPercent}%` }} />
+          </div>
+
+          {food.description && <p className="food-card__desc">{food.description}</p>}
 
           {food.ingredientList?.length > 0 && (
-            <ul className="ingredient-tags">
-              {food.ingredientList.slice(0, 5).map((ingredient) => (
-                <li key={ingredient}>{ingredient}</li>
-              ))}
-            </ul>
+            <p className="food-card__ingredients">
+              {food.ingredientList.slice(0, 5).join(' · ')}
+            </p>
           )}
         </div>
       </Link>
 
       <div className="food-card__actions">
-        <AddToCartButton food={food} cafeId={cafeId} cafeName={cafeName} />
+        <AddToCartButton
+          food={food}
+          cafeId={cafeId}
+          cafeName={cafeName}
+          cafeSlug={cafeSlug}
+        />
       </div>
     </article>
   );

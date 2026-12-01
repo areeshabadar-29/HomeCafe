@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import discoveryApi from '../api/discovery.api';
 import useDebouncedValue from '../hooks/useDebouncedValue';
+import useLocationPrefs from '../hooks/useLocationPrefs';
+import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
 import Pagination from '../components/common/Pagination.jsx';
@@ -16,9 +18,8 @@ const EMPTY_FILTERS = {
 };
 
 function BrowsePage() {
-  // Search params keep the URL shareable — a filtered search can be
-  // bookmarked or sent to someone.
   const [searchParams, setSearchParams] = useSearchParams();
+  const { location } = useLocationPrefs();
 
   const [mode, setMode] = useState(searchParams.get('mode') === 'dishes' ? 'dishes' : 'cafes');
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
@@ -53,6 +54,10 @@ function BrowsePage() {
           ...query,
           supportsDelivery: filters.supportsDelivery,
           supportsPickup: filters.supportsPickup,
+          lat: location.lat ?? undefined,
+          lng: location.lng ?? undefined,
+          radiusKm: location.lat !== null && location.radiusKm ? location.radiusKm : undefined,
+          sort: location.lat !== null ? 'nearest' : undefined,
         });
         setResults(data.cafes);
         setPagination(data.pagination);
@@ -68,14 +73,12 @@ function BrowsePage() {
     } finally {
       setLoading(false);
     }
-  }, [mode, debouncedSearch, filters, page]);
+  }, [mode, debouncedSearch, filters, page, location.lat, location.lng, location.radiusKm]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // Reflect the active search in the URL without adding history entries
-  // for every keystroke.
   useEffect(() => {
     const next = {};
     if (debouncedSearch) next.search = debouncedSearch;
@@ -84,7 +87,6 @@ function BrowsePage() {
     setSearchParams(next, { replace: true });
   }, [debouncedSearch, mode, filters.categoryName, setSearchParams]);
 
-  // Any filter change invalidates the current page number.
   function updateFilter(name, value) {
     setFilters((prev) => ({ ...prev, [name]: value }));
     setPage(1);
@@ -111,30 +113,31 @@ function BrowsePage() {
     filters.availableOnly;
 
   return (
-    <div className="container" style={{ paddingTop: '2rem' }}>
-      <p>
-        <Link to="/">← Home</Link>
-      </p>
+    <div className="container storefront">
+      {mode === 'cafes' && <LocationBar compact />}
 
-      <h1>Discover home cafés</h1>
-
-      <div className="mode-toggle" role="tablist">
-        <button
-          role="tab"
-          aria-selected={mode === 'cafes'}
-          className={mode === 'cafes' ? '' : 'button--secondary'}
-          onClick={() => handleModeChange('cafes')}
-        >
-          Cafés
-        </button>
-        <button
-          role="tab"
-          aria-selected={mode === 'dishes'}
-          className={mode === 'dishes' ? '' : 'button--secondary'}
-          onClick={() => handleModeChange('dishes')}
-        >
-          Dishes
-        </button>
+      <div className="section-header" style={{ marginTop: '1rem' }}>
+        <h1>Discover home kitchens</h1>
+        <div className="mode-toggle" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'cafes'}
+            className={mode === 'cafes' ? '' : 'button--secondary'}
+            onClick={() => handleModeChange('cafes')}
+          >
+            Kitchens
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'dishes'}
+            className={mode === 'dishes' ? '' : 'button--secondary'}
+            onClick={() => handleModeChange('dishes')}
+          >
+            Dishes
+          </button>
+        </div>
       </div>
 
       <div className="search-bar">
@@ -145,7 +148,9 @@ function BrowsePage() {
           id="search"
           type="search"
           placeholder={
-            mode === 'cafes' ? 'Search cafés, food or location…' : 'Search dishes or ingredients…'
+            mode === 'cafes'
+              ? 'Search kitchens, owners, cuisines, or neighborhood…'
+              : 'Search dishes or ingredients…'
           }
           value={searchInput}
           onChange={(e) => {
@@ -160,17 +165,17 @@ function BrowsePage() {
 
         <div className="filters__grid">
           <div>
-            <label htmlFor="filter-category">Category</label>
+            <label htmlFor="filter-category">Category or cuisine</label>
             <input
               id="filter-category"
               value={filters.categoryName}
-              placeholder="e.g. Desserts"
+              placeholder="e.g. Biryani, Desserts"
               onChange={(e) => updateFilter('categoryName', e.target.value)}
             />
           </div>
 
           <div>
-            <label htmlFor="filter-min">Min price</label>
+            <label htmlFor="filter-min">Min price (PKR)</label>
             <input
               id="filter-min"
               type="number"
@@ -181,7 +186,7 @@ function BrowsePage() {
           </div>
 
           <div>
-            <label htmlFor="filter-max">Max price</label>
+            <label htmlFor="filter-max">Max price (PKR)</label>
             <input
               id="filter-max"
               type="number"
@@ -232,7 +237,7 @@ function BrowsePage() {
       </details>
 
       {error && (
-        <p role="alert" style={{ color: 'crimson' }}>
+        <p role="alert" className="form-error">
           {error}
         </p>
       )}
@@ -240,17 +245,20 @@ function BrowsePage() {
       {loading ? (
         <p>Searching…</p>
       ) : results.length === 0 ? (
-        <p style={{ color: '#6b7280' }}>
-          Nothing matched. Try a different search or clear your filters.
-        </p>
+        <div className="empty-panel">
+          <h3>Nothing matched</h3>
+          <p className="cafe-card__meta">
+            Try a different search, adjust your location radius, or clear your filters.
+          </p>
+        </div>
       ) : (
         <>
-          <p className="result-count">
+          <p className="result-count tabular-nums">
             {pagination?.totalItems}{' '}
             {mode === 'cafes'
               ? pagination?.totalItems === 1
-                ? 'café'
-                : 'cafés'
+                ? 'kitchen'
+                : 'kitchens'
               : pagination?.totalItems === 1
                 ? 'dish'
                 : 'dishes'}{' '}

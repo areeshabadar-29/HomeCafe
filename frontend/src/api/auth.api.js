@@ -1,18 +1,18 @@
 import client from './client';
 
-async function register({ name, email, password, phone }) {
-  const { data } = await client.post('/auth/register', { name, email, password, phone });
-  return data.data; // { user, accessToken }
+async function register({ name, email, password, phone, role }) {
+  const { data } = await client.post('/auth/register', { name, email, password, phone, role });
+  return data.data;
 }
 
 async function login({ email, password }) {
   const { data } = await client.post('/auth/login', { email, password });
-  return data.data; // { user, accessToken }
+  return data.data;
 }
 
 async function refresh() {
   const { data } = await client.post('/auth/refresh');
-  return data.data; // { user, accessToken }
+  return data.data;
 }
 
 async function logout() {
@@ -24,4 +24,22 @@ async function getMe() {
   return data.data.user;
 }
 
-export default { register, login, refresh, logout, getMe };
+async function getSuperAdminStatus() {
+  const { data } = await client.get('/auth/super-admin/status');
+  return data.data; // { claimed, envConfigured }
+}
+
+async function claimSuperAdmin({ name, email, password }) {
+  const { data } = await client.post('/auth/super-admin/claim', { name, email, password });
+  return data.data;
+}
+
+export default {
+  register,
+  login,
+  refresh,
+  logout,
+  getMe,
+  getSuperAdminStatus,
+  claimSuperAdmin,
+};

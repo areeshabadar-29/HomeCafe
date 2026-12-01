@@ -1,14 +1,14 @@
-// Business logic for authentication. No req/res here — the controller
-// translates between HTTP and these functions.
+// Business logic for authentication and roles.
 
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
+const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const { ROLES, PUBLIC_SIGNUP_ROLES } = require('../constants/roles');
 const { signAccessToken, signRefreshToken, verifyRefreshToken } = require('./token.service');
 
 const SALT_ROUNDS = 12;
 
-// Fields safe to send to the client — never include passwordHash.
 function toPublicUser(user) {
   return {
     id: user.id,
@@ -21,26 +21,55 @@ function toPublicUser(user) {
   };
 }
 
-async function register({ name, email, password, phone }) {
+function issueTokensFor(user) {
+  return {
+    user: toPublicUser(user),
+    accessToken: signAccessToken(user),
+    refreshToken: signRefreshToken(user),
+  };
+}
+
+async function register({ name, email, password, phone, role }) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw ApiError.conflict('An account with this email already exists');
   }
 
+  const assignedRole = PUBLIC_SIGNUP_ROLES.includes(role) ? role : ROLES.CUSTOMER;
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
   const user = await prisma.user.create({
-    data: { name, email, passwordHash, phone },
+    data: { name, email, passwordHash, phone, role: assignedRole },
   });
 
   return issueTokensFor(user);
 }
 
 async function login({ email, password }) {
+  // Optional environment-configured Super Admin override
+  if (
+    env.superAdmin.email &&
+    env.superAdmin.passcode &&
+    email === env.superAdmin.email.toLowerCase() &&
+    password === env.superAdmin.passcode
+  ) {
+    let admin = await prisma.user.findUnique({ where: { email } });
+    if (!admin) {
+      const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+      admin = await prisma.user.create({
+        data: {
+          name: 'Platform Super Admin',
+          email,
+          passwordHash,
+          role: ROLES.SUPER_ADMIN,
+        },
+      });
+    }
+    return issueTokensFor(admin);
+  }
+
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || !user.isActive) {
-    // Same message for "no such user" and "wrong password" — don't leak
-    // which one failed.
+  if (!user || !user.isActive || !user.passwordHash) {
     throw ApiError.unauthorized('Invalid email or password');
   }
 
@@ -50,6 +79,42 @@ async function login({ email, password }) {
   }
 
   return issueTokensFor(user);
+}
+
+async function getSuperAdminBootstrapStatus() {
+  if (env.superAdmin.email && env.superAdmin.passcode) {
+    return { claimed: true, envConfigured: true };
+  }
+  const existing = await prisma.user.findFirst({ where: { role: ROLES.SUPER_ADMIN } });
+  return { claimed: Boolean(existing), envConfigured: false };
+}
+
+async function claimSuperAdmin({ name, email, password }) {
+  if (env.superAdmin.email && env.superAdmin.passcode) {
+    throw ApiError.forbidden('Super Admin credentials are managed by server environment configuration');
+  }
+
+  const existingAdmin = await prisma.user.findFirst({ where: { role: ROLES.SUPER_ADMIN } });
+  if (existingAdmin) {
+    throw ApiError.conflict('A Super Admin account has already been claimed');
+  }
+
+  const existingEmail = await prisma.user.findUnique({ where: { email } });
+  if (existingEmail) {
+    throw ApiError.conflict('An account with this email already exists');
+  }
+
+  const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+  const admin = await prisma.user.create({
+    data: {
+      name,
+      email,
+      passwordHash,
+      role: ROLES.SUPER_ADMIN,
+    },
+  });
+
+  return issueTokensFor(admin);
 }
 
 async function refresh(refreshToken) {
@@ -69,8 +134,6 @@ async function refresh(refreshToken) {
     throw ApiError.unauthorized('Invalid or expired refresh token');
   }
 
-  // Rotate: issue a brand new access + refresh pair rather than reusing
-  // the old refresh token.
   return issueTokensFor(user);
 }
 
@@ -82,12 +145,12 @@ async function getById(userId) {
   return toPublicUser(user);
 }
 
-function issueTokensFor(user) {
-  return {
-    user: toPublicUser(user),
-    accessToken: signAccessToken(user),
-    refreshToken: signRefreshToken(user),
-  };
-}
-
-module.exports = { register, login, refresh, getById, toPublicUser };
+module.exports = {
+  register,
+  login,
+  refresh,
+  getById,
+  toPublicUser,
+  getSuperAdminBootstrapStatus,
+  claimSuperAdmin,
+};

@@ -1,10 +1,8 @@
-// Mounted at /api/cafes/:cafeId/categories — mergeParams lets this router
-// read :cafeId from the parent path.
-
 const express = require('express');
 const categoryController = require('../controllers/category.controller');
 const authenticate = require('../middleware/authenticate');
 const requireCafeOwnership = require('../middleware/requireCafeOwnership');
+const { requireUnsuspendedCafe } = require('../middleware/requireCafeOwnership');
 const validate = require('../middleware/validate');
 const {
   listCategoriesSchema,
@@ -15,14 +13,13 @@ const {
 
 const router = express.Router({ mergeParams: true });
 
-// Public: customers need category names to group a café's menu.
 router.get('/', validate(listCategoriesSchema), categoryController.listCategories);
 
-// Owner-only below.
 router.post(
   '/',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(createCategorySchema),
   categoryController.createCategory
 );
@@ -31,6 +28,7 @@ router.patch(
   '/:categoryId',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(updateCategorySchema),
   categoryController.updateCategory
 );
@@ -39,6 +37,7 @@ router.delete(
   '/:categoryId',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(categoryIdParamSchema),
   categoryController.deleteCategory
 );

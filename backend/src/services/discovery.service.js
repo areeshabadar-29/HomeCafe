@@ -1,18 +1,8 @@
-// Customer-facing discovery: café listing, dish search, filters, pagination.
-//
-// Kept separate from cafe.service.js / food.service.js on purpose. Those
-// serve owners managing their own records; this one serves anonymous
-// customers browsing the catalogue, and has different rules: it only ever
-// returns ACTIVE cafés and ENABLED dishes, and it deals in pages rather
-// than whole collections.
-//
-// IMPORTANT (SQL Server): do NOT add `mode: 'insensitive'` to the
-// `contains` filters below. Prisma does not support that option on SQL
-// Server and will throw. SQL Server's default collation
-// (SQL_Latin1_General_CP1_CI_AS) is already case-insensitive, so `contains`
-// matches regardless of case without it.
+// Customer-facing discovery: café listing with distance, cuisines, dish search, and slug profiles.
 
 const prisma = require('../config/db');
+const { CAFE_STATUS, PLAN_TIERS } = require('../constants/plans');
+const { haversineDistanceKm } = require('../utils/geo');
 const { toPublicCafe } = require('./cafe.service');
 const { toPublicFood } = require('./food.service');
 
@@ -31,30 +21,26 @@ function buildPagination({ page, pageSize, totalItems }) {
   };
 }
 
-/**
- * Café listing with keyword search and filters.
- *
- * `search` matches café name, description or location. `minPrice`/`maxPrice`
- * and `categoryName` are dish-level filters expressed as a relation filter —
- * a café is included when it has at least one enabled dish matching, which
- * is what a customer means by "cafés with desserts under 500".
- */
 async function listCafes({
   search,
   categoryName,
+  cuisine,
   minPrice,
   maxPrice,
   supportsDelivery,
   supportsPickup,
-  openNow,
   availableOnly,
+  lat,
+  lng,
+  radiusKm,
+  sort,
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 } = {}) {
   const take = Math.min(pageSize, MAX_PAGE_SIZE);
   const skip = (page - 1) * take;
+  const cuisineTerm = cuisine || categoryName;
 
-  // Dish-level conditions, applied via the `foods` relation.
   const foodConditions = {
     isEnabled: true,
     ...(availableOnly ? { availableQuantity: { gt: 0 } } : {}),
@@ -74,54 +60,97 @@ async function listCafes({
 
   const where = {
     isActive: true,
+    status: CAFE_STATUS.APPROVED,
     ...(supportsDelivery ? { supportsDelivery: true } : {}),
     ...(supportsPickup ? { supportsPickup: true } : {}),
-    ...(search
+    ...(cuisineTerm
       ? {
           OR: [
-            { name: { contains: search } },
-            { description: { contains: search } },
-            { locationText: { contains: search } },
-            // Also match cafés by the dishes they sell, so searching
-            // "biryani" surfaces cafés that make it even if their name
-            // doesn't say so.
-            { foods: { some: { isEnabled: true, name: { contains: search } } } },
+            { cuisineTags: { contains: cuisineTerm } },
+            { foods: { some: { isEnabled: true, category: { name: { contains: cuisineTerm } } } } },
+            { foods: { some: { isEnabled: true, name: { contains: cuisineTerm } } } },
+          ],
+        }
+      : {}),
+    ...(search
+      ? {
+          AND: [
+            {
+              OR: [
+                { name: { contains: search } },
+                { description: { contains: search } },
+                { locationText: { contains: search } },
+                { cuisineTags: { contains: search } },
+                { owner: { name: { contains: search } } },
+                { foods: { some: { isEnabled: true, name: { contains: search } } } },
+              ],
+            },
           ],
         }
       : {}),
     ...(hasFoodFilter ? { foods: { some: foodConditions } } : {}),
   };
 
-  const [totalItems, cafes] = await Promise.all([
-    prisma.cafe.count({ where }),
-    prisma.cafe.findMany({
-      where,
-      skip,
-      take,
-      orderBy: [{ createdAt: 'desc' }],
-      include: {
-        owner: { select: { id: true, name: true } },
-        _count: { select: { foods: true, reviews: true } },
-      },
-    }),
-  ]);
+  const hasUserLocation = lat !== undefined && lng !== undefined;
+
+  const allMatching = await prisma.cafe.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      owner: { select: { id: true, name: true } },
+      subscription: true,
+      promotions: { where: { isActive: true }, orderBy: [{ createdAt: 'desc' }] },
+      _count: { select: { foods: true, reviews: true } },
+    },
+  });
+
+  let enriched = allMatching.map((cafe) => {
+    const distanceKm = hasUserLocation
+      ? haversineDistanceKm(lat, lng, cafe.latitude, cafe.longitude)
+      : null;
+    const activePromotions =
+      cafe.subscription?.plan === PLAN_TIERS.PRO ? cafe.promotions || [] : [];
+
+    return {
+      ...toPublicCafe(cafe),
+      foodCount: cafe._count?.foods ?? 0,
+      reviewCount: cafe._count?.reviews ?? 0,
+      isOpenNow: isCafeOpenNow(cafe),
+      distanceKm,
+      activePromotion: activePromotions[0]
+        ? {
+            code: activePromotions[0].code,
+            title: activePromotions[0].title,
+            discountPercent: activePromotions[0].discountPercent,
+          }
+        : null,
+    };
+  });
+
+  if (hasUserLocation && radiusKm !== undefined) {
+    enriched = enriched.filter(
+      (c) => c.distanceKm !== null && c.distanceKm <= radiusKm
+    );
+  }
+
+  if (hasUserLocation && (sort === 'nearest' || !sort)) {
+    enriched.sort((a, b) => {
+      if (a.distanceKm === null && b.distanceKm === null) return 0;
+      if (a.distanceKm === null) return 1;
+      if (b.distanceKm === null) return -1;
+      return a.distanceKm - b.distanceKm;
+    });
+  }
+
+  const totalItems = enriched.length;
+  const paged = enriched.slice(skip, skip + take);
 
   return {
-    cafes: cafes.map((cafe) => ({
-      ...toPublicCafe(cafe),
-      foodCount: cafe._count.foods,
-      reviewCount: cafe._count.reviews,
-      isOpenNow: isCafeOpenNow(cafe),
-    })),
+    cafes: paged,
     pagination: buildPagination({ page, pageSize: take, totalItems }),
   };
 }
 
-/**
- * Dish search across every café.
- * Matches dish name, description or ingredients — the ingredient match is
- * what lets a customer search "paneer" and find dishes that contain it.
- */
 async function searchFoods({
   search,
   categoryName,
@@ -137,8 +166,7 @@ async function searchFoods({
 
   const where = {
     isEnabled: true,
-    // A dish is only discoverable while its café is open for business.
-    cafe: { isActive: true },
+    cafe: { isActive: true, status: CAFE_STATUS.APPROVED },
     ...(cafeId ? { cafeId } : {}),
     ...(availableOnly ? { availableQuantity: { gt: 0 } } : {}),
     ...(categoryName ? { category: { name: { contains: categoryName } } } : {}),
@@ -170,7 +198,9 @@ async function searchFoods({
       orderBy: [{ createdAt: 'desc' }],
       include: {
         category: { select: { name: true } },
-        cafe: { select: { id: true, name: true, profileImageUrl: true } },
+        cafe: {
+          select: { id: true, name: true, slug: true, profileImageUrl: true, locationText: true },
+        },
       },
     }),
   ]);
@@ -184,37 +214,14 @@ async function searchFoods({
   };
 }
 
-/**
- * Full public café profile: the café plus its enabled menu, grouped by
- * category. One round trip instead of the three the profile page would
- * otherwise need.
- */
-async function getCafeProfile(cafeId) {
-  const cafe = await prisma.cafe.findUnique({
-    where: { id: cafeId },
-    include: {
-      owner: { select: { id: true, name: true } },
-      categories: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
-      foods: {
-        where: { isEnabled: true },
-        orderBy: [{ createdAt: 'desc' }],
-        include: { category: { select: { name: true } } },
-      },
-      _count: { select: { reviews: true } },
-    },
-  });
-
-  if (!cafe || !cafe.isActive) {
-    // Inactive cafés are invisible to customers; same 404 either way so a
-    // closed café isn't distinguishable from a nonexistent one.
+async function buildCafeProfile(cafe) {
+  if (!cafe || !cafe.isActive || cafe.status !== CAFE_STATUS.APPROVED) {
     return null;
   }
 
-  const foods = cafe.foods.map(toPublicFood);
+  const foods = (cafe.foods || []).map(toPublicFood);
 
-  // Group into the category order the owner defined, with anything
-  // uncategorised collected at the end.
-  const groups = cafe.categories
+  const groups = (cafe.categories || [])
     .map((category) => ({
       categoryId: category.id,
       categoryName: category.name,
@@ -227,25 +234,66 @@ async function getCafeProfile(cafeId) {
     groups.push({ categoryId: null, categoryName: 'Other', foods: uncategorised });
   }
 
+  const activePromotions =
+    cafe.subscription?.plan === PLAN_TIERS.PRO ? cafe.promotions || [] : [];
+
   return {
     cafe: {
       ...toPublicCafe(cafe),
-      reviewCount: cafe._count.reviews,
+      reviewCount: cafe._count?.reviews ?? 0,
       isOpenNow: isCafeOpenNow(cafe),
+      activePromotions: activePromotions.map((p) => ({
+        id: p.id,
+        code: p.code,
+        title: p.title,
+        discountPercent: p.discountPercent,
+      })),
     },
     menu: groups,
     totalItems: foods.length,
   };
 }
 
-/**
- * Best-effort open/closed flag from the stored "HH:mm" strings.
- *
- * Deliberately simple: it compares against the SERVER's clock, so it is a
- * display hint only and is never used to block an order. Proper handling
- * needs a per-café timezone on the Cafe model — worth adding before public
- * launch if cafés span more than one zone.
- */
+async function getCafeProfile(cafeId) {
+  const cafe = await prisma.cafe.findUnique({
+    where: { id: cafeId },
+    include: {
+      owner: { select: { id: true, name: true } },
+      subscription: true,
+      promotions: { where: { isActive: true }, orderBy: [{ createdAt: 'desc' }] },
+      categories: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
+      foods: {
+        where: { isEnabled: true },
+        orderBy: [{ createdAt: 'desc' }],
+        include: { category: { select: { name: true } } },
+      },
+      _count: { select: { reviews: true } },
+    },
+  });
+
+  return buildCafeProfile(cafe);
+}
+
+async function getCafeProfileBySlug(slug) {
+  const cafe = await prisma.cafe.findUnique({
+    where: { slug },
+    include: {
+      owner: { select: { id: true, name: true } },
+      subscription: true,
+      promotions: { where: { isActive: true }, orderBy: [{ createdAt: 'desc' }] },
+      categories: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
+      foods: {
+        where: { isEnabled: true },
+        orderBy: [{ createdAt: 'desc' }],
+        include: { category: { select: { name: true } } },
+      },
+      _count: { select: { reviews: true } },
+    },
+  });
+
+  return buildCafeProfile(cafe);
+}
+
 function isCafeOpenNow(cafe) {
   if (!cafe.openingTime || !cafe.closingTime) return null;
 
@@ -260,8 +308,13 @@ function isCafeOpenNow(cafe) {
   const open = toMinutes(cafe.openingTime);
   const close = toMinutes(cafe.closingTime);
 
-  // Handles cafés that close after midnight (e.g. 18:00 – 02:00).
   return close > open ? current >= open && current < close : current >= open || current < close;
 }
 
-module.exports = { listCafes, searchFoods, getCafeProfile, isCafeOpenNow };
+module.exports = {
+  listCafes,
+  searchFoods,
+  getCafeProfile,
+  getCafeProfileBySlug,
+  isCafeOpenNow,
+};

@@ -2,12 +2,7 @@ import { createContext, useState, useEffect, useCallback } from 'react';
 
 const STORAGE_KEY = 'homecafe_cart';
 
-// A cart holds dishes from exactly one café — this matches how virtually
-// every food-ordering app works, and keeps checkout simple: one order,
-// one café, one delivery/pickup choice. Adding a dish from a different
-// café asks the user to clear the current cart first rather than silently
-// merging two cafés into one order.
-const EMPTY_CART = { cafeId: null, cafeName: null, items: [] };
+const EMPTY_CART = { cafeId: null, cafeName: null, cafeSlug: null, items: [] };
 
 function loadFromStorage() {
   try {
@@ -25,39 +20,19 @@ const CartContext = createContext(null);
 
 function CartProvider({ children }) {
   const [cart, setCart] = useState(loadFromStorage);
+  const [pendingSwitch, setPendingSwitch] = useState(null);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
     } catch {
-      // Storage can fail (private browsing, quota) — the cart still works
-      // for the rest of this session, it just won't survive a reload.
+      // Ignore storage errors
     }
   }, [cart]);
 
-  /**
-   * Adds a dish, or increases its quantity if already present.
-   * `food` needs: id, name, price, imageUrl, availableQuantity, cafeId,
-   * cafeName. Returns false without changing anything if the user has
-   * items from a different café and declines to clear the cart.
-   */
-  const addItem = useCallback((food, quantity = 1) => {
-    let added = true;
-
+  const applyAddItem = useCallback((food, quantity, replaceExisting) => {
     setCart((prev) => {
-      const isDifferentCafe = prev.cafeId && prev.cafeId !== food.cafeId;
-
-      if (isDifferentCafe) {
-        const confirmed = window.confirm(
-          `Your cart has items from ${prev.cafeName}. Starting an order from ${food.cafeName} will clear it. Continue?`
-        );
-        if (!confirmed) {
-          added = false;
-          return prev;
-        }
-      }
-
-      const base = isDifferentCafe ? EMPTY_CART : prev;
+      const base = replaceExisting ? EMPTY_CART : prev;
       const existing = base.items.find((item) => item.foodId === food.id);
 
       const nextQuantity = Math.min(
@@ -81,10 +56,41 @@ function CartProvider({ children }) {
             },
           ];
 
-      return { cafeId: food.cafeId, cafeName: food.cafeName, items: nextItems };
+      return {
+        cafeId: food.cafeId,
+        cafeName: food.cafeName,
+        cafeSlug: food.cafeSlug || base.cafeSlug || null,
+        items: nextItems,
+      };
     });
+  }, []);
 
-    return added;
+  const addItem = useCallback(
+    (food, quantity = 1) => {
+      if (cart.cafeId && cart.cafeId !== food.cafeId && cart.items.length > 0) {
+        setPendingSwitch({
+          food,
+          quantity,
+          currentCafeName: cart.cafeName,
+          nextCafeName: food.cafeName,
+        });
+        return false;
+      }
+
+      applyAddItem(food, quantity, false);
+      return true;
+    },
+    [cart.cafeId, cart.cafeName, cart.items.length, applyAddItem]
+  );
+
+  const confirmCafeSwitch = useCallback(() => {
+    if (!pendingSwitch) return;
+    applyAddItem(pendingSwitch.food, pendingSwitch.quantity, true);
+    setPendingSwitch(null);
+  }, [pendingSwitch, applyAddItem]);
+
+  const cancelCafeSwitch = useCallback(() => {
+    setPendingSwitch(null);
   }, []);
 
   const updateQuantity = useCallback((foodId, quantity) => {
@@ -119,11 +125,15 @@ function CartProvider({ children }) {
   const value = {
     cafeId: cart.cafeId,
     cafeName: cart.cafeName,
+    cafeSlug: cart.cafeSlug,
     items: cart.items,
     itemCount,
     subtotal,
     isEmpty: cart.items.length === 0,
+    pendingSwitch,
     addItem,
+    confirmCafeSwitch,
+    cancelCafeSwitch,
     updateQuantity,
     removeItem,
     clearCart,

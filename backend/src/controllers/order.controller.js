@@ -22,4 +22,31 @@ const cancelOrder = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Order cancelled', { order });
 });
 
-module.exports = { createOrder, listMyOrders, getOrder, cancelOrder };
+const listCafeOrders = asyncHandler(async (req, res) => {
+  const orders = await orderService.listCafeOrders(req.params.cafeId, req.query);
+  sendSuccess(res, 200, 'Café orders', { orders });
+});
+
+const updateCafeOrderStatus = asyncHandler(async (req, res) => {
+  const order = await orderService.updateCafeOrderStatus(
+    req.params.cafeId,
+    req.params.orderId,
+    req.body.status
+  );
+  sendSuccess(res, 200, 'Order status updated', { order });
+});
+
+const getCafeAnalytics = asyncHandler(async (req, res) => {
+  const analytics = await orderService.getCafeAnalytics(req.params.cafeId);
+  sendSuccess(res, 200, 'Café analytics', analytics);
+});
+
+module.exports = {
+  createOrder,
+  listMyOrders,
+  getOrder,
+  cancelOrder,
+  listCafeOrders,
+  updateCafeOrderStatus,
+  getCafeAnalytics,
+};

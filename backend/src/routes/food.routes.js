@@ -1,15 +1,8 @@
-// Mounted at /api/cafes/:cafeId/foods — mergeParams lets this router read
-// :cafeId from the parent path.
-//
-// Note the two listing routes: GET /foods is the public menu (enabled
-// dishes only), while GET /foods/manage is the owner's full menu including
-// disabled dishes. Separate paths keep the public response free of
-// inventory the owner hasn't published.
-
 const express = require('express');
 const foodController = require('../controllers/food.controller');
 const authenticate = require('../middleware/authenticate');
 const requireCafeOwnership = require('../middleware/requireCafeOwnership');
+const { requireUnsuspendedCafe } = require('../middleware/requireCafeOwnership');
 const validate = require('../middleware/validate');
 const { upload } = require('../middleware/upload');
 const {
@@ -25,10 +18,8 @@ const router = express.Router({ mergeParams: true });
 
 const foodImageUpload = upload.single('image');
 
-// --- Public ---
 router.get('/', validate(listFoodsSchema), foodController.listPublicFoods);
 
-// --- Owner ---
 router.get(
   '/manage',
   authenticate,
@@ -41,6 +32,7 @@ router.post(
   '/',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   foodImageUpload,
   validate(createFoodSchema),
   foodController.createFood
@@ -50,6 +42,7 @@ router.patch(
   '/:foodId',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   foodImageUpload,
   validate(updateFoodSchema),
   foodController.updateFood
@@ -59,6 +52,7 @@ router.patch(
   '/:foodId/enabled',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(setEnabledSchema),
   foodController.setEnabledState
 );
@@ -67,6 +61,7 @@ router.patch(
   '/:foodId/quantity',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(setQuantitySchema),
   foodController.setAvailableQuantity
 );
@@ -75,6 +70,7 @@ router.delete(
   '/:foodId',
   authenticate,
   requireCafeOwnership,
+  requireUnsuspendedCafe,
   validate(foodIdParamSchema),
   foodController.deleteFood
 );

@@ -6,7 +6,7 @@ function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from || '/';
+  const explicitRedirect = location.state?.from;
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
@@ -21,8 +21,16 @@ function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login(form);
-      navigate(redirectTo, { replace: true });
+      const loggedInUser = await login(form);
+      if (explicitRedirect) {
+        navigate(explicitRedirect, { replace: true });
+      } else if (loggedInUser.role === 'SUPER_ADMIN') {
+        navigate('/admin', { replace: true });
+      } else if (loggedInUser.role === 'CAFE_OWNER') {
+        navigate('/cafe/dashboard', { replace: true });
+      } else {
+        navigate('/browse', { replace: true });
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');
     } finally {
@@ -31,31 +39,52 @@ function LoginPage() {
   }
 
   return (
-    <div className="container" style={{ maxWidth: 420, paddingTop: '3rem' }}>
-      <h1>Log in</h1>
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="email">Email</label>
-        <input id="email" name="email" type="email" required value={form.email} onChange={handleChange} />
+    <div className="container auth-page">
+      <div className="auth-card">
+        <h1>Sign in to HomeCafe</h1>
+        <p className="muted-copy">Order from nearby home kitchens or manage your own café.</p>
 
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          required
-          value={form.password}
-          onChange={handleChange}
-        />
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            value={form.email}
+            onChange={handleChange}
+          />
 
-        {error && <p role="alert" style={{ color: 'crimson' }}>{error}</p>}
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            required
+            value={form.password}
+            onChange={handleChange}
+          />
 
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Logging in…' : 'Log in'}
-        </button>
-      </form>
-      <p>
-        No account? <Link to="/register">Register</Link>
-      </p>
+          {error && (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={submitting} className="btn-full">
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+
+        <div className="auth-card__footer">
+          <p>
+            New to HomeCafe? <Link to="/register">Create an account</Link>
+          </p>
+          <p>
+            Platform operator? <Link to="/admin">Super Admin Console</Link>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

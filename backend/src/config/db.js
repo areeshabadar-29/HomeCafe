@@ -1,13 +1,962 @@
 // Single shared Prisma Client instance for the whole app.
-// Import `prisma` from here everywhere instead of instantiating
-// `new PrismaClient()` in multiple files — that would open multiple
-// connection pools against SQL Server for no benefit.
+// Uses real SQL Server via Prisma when DATABASE_URL is configured;
+// otherwise falls back to an in-memory store for preview/local testing.
 
-const { PrismaClient } = require('@prisma/client');
+const crypto = require('crypto');
 const env = require('./env');
 
-const prisma = new PrismaClient({
-  log: env.nodeEnv === 'development' ? ['warn', 'error'] : ['error'],
-});
+function createMockPrisma() {
+  console.warn('[HomeCafe] DATABASE_URL not set — using in-memory SaaS store');
+
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+  const store = {
+    users: [
+      {
+        id: '11111111-1111-4111-8111-111111111101',
+        name: 'Sana Malik',
+        email: 'sana@homecafe.local',
+        passwordHash: '',
+        phone: '+92 300 4112233',
+        avatarUrl: null,
+        role: 'CAFE_OWNER',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111102',
+        name: 'Bilal Ahmed',
+        email: 'bilal@homecafe.local',
+        passwordHash: '',
+        phone: '+92 321 5544332',
+        avatarUrl: null,
+        role: 'CAFE_OWNER',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111103',
+        name: 'Amna Tariq',
+        email: 'amna@homecafe.local',
+        passwordHash: '',
+        phone: '+92 333 9988776',
+        avatarUrl: null,
+        role: 'CAFE_OWNER',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111104',
+        name: 'Hira Khan',
+        email: 'hira@homecafe.local',
+        passwordHash: '',
+        phone: '+92 301 7766554',
+        avatarUrl: null,
+        role: 'CUSTOMER',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    cafes: [
+      {
+        id: '22222222-2222-4222-8222-222222222201',
+        ownerId: '11111111-1111-4111-8111-111111111101',
+        name: "Sana's Kitchen",
+        slug: 'sanas-kitchen',
+        description:
+          'Freshly cooked homestyle chicken biryani, paneer curries, and cardamom kheer made in small daily batches.',
+        cuisineTags: 'Biryani, Pakistani, Desserts',
+        awningColor: '#C84B31',
+        profileImageUrl: null,
+        bannerImageUrl: '/assets/images/cafe_kitchen_banner_1796123131707.jpg',
+        locationText: 'Gulberg III, Lahore',
+        latitude: 31.5102,
+        longitude: 74.3441,
+        openingTime: '11:00',
+        closingTime: '23:00',
+        supportsDelivery: true,
+        supportsPickup: true,
+        status: 'APPROVED',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222202',
+        ownerId: '11111111-1111-4222-8222-222222222202',
+        name: 'Warm Crumb Bakery',
+        slug: 'warm-crumb-bakery',
+        description:
+          'Small-batch sourdough loaves, braided cardamom morning buns, and savory tarts baked every morning.',
+        cuisineTags: 'Bakery, Breakfast, Desserts',
+        awningColor: '#1B4D3E',
+        profileImageUrl: null,
+        bannerImageUrl: '/assets/images/dish_cardamom_bun_1796123130475.jpg',
+        locationText: 'Model Town, Lahore',
+        latitude: 31.4839,
+        longitude: 74.3257,
+        openingTime: '08:00',
+        closingTime: '21:00',
+        supportsDelivery: true,
+        supportsPickup: true,
+        status: 'APPROVED',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222203',
+        ownerId: '11111111-1111-4111-8111-111111111103',
+        name: "Amna's Spice Tiffin",
+        slug: 'amnas-spice-tiffin',
+        description:
+          'Traditional tiffin lunches, daal chawal, and weekend haleem cooked from heirloom family recipes.',
+        cuisineTags: 'Pakistani, Curry, Tiffin',
+        awningColor: '#E5A93C',
+        profileImageUrl: null,
+        bannerImageUrl: '/assets/images/dish_paneer_tikka_1796123128829.jpg',
+        locationText: 'DHA Phase 5, Lahore',
+        latitude: 31.4697,
+        longitude: 74.4071,
+        openingTime: '12:00',
+        closingTime: '22:00',
+        supportsDelivery: false,
+        supportsPickup: true,
+        status: 'PENDING',
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    categories: [
+      { id: '33333333-3333-4333-8333-333333333301', cafeId: '22222222-2222-4222-8222-222222222201', name: 'Mains', sortOrder: 1, createdAt: now },
+      { id: '33333333-3333-4333-8333-333333333302', cafeId: '22222222-2222-4222-8222-222222222201', name: 'Desserts', sortOrder: 2, createdAt: now },
+      { id: '33333333-3333-4333-8333-333333333303', cafeId: '22222222-2222-4222-8222-222222222202', name: 'Bakery', sortOrder: 1, createdAt: now },
+      { id: '33333333-3333-4333-8333-333333333304', cafeId: '22222222-2222-4222-8222-222222222203', name: 'Tiffin Specials', sortOrder: 1, createdAt: now },
+    ],
+    foods: [
+      {
+        id: '44444444-4444-4444-8444-444444444401',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        categoryId: '33333333-3333-4333-8333-333333333301',
+        name: 'Chicken Biryani',
+        description: 'Fragrant saffron basmati rice layered with spiced chicken, caramelized onions, and fresh mint.',
+        imageUrl: '/assets/images/dish_chicken_biryani_1796123128799.jpg',
+        ingredients: 'chicken, basmati rice, saffron, onions, yogurt, mint',
+        price: 450,
+        preparationTimeMinutes: 25,
+        availableQuantity: 8,
+        isEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444402',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        categoryId: '33333333-3333-4333-8333-333333333301',
+        name: 'Paneer Tikka Masala',
+        description: 'Char-grilled cottage cheese simmered in a rich tomato and cashew gravy served with garlic naan.',
+        imageUrl: '/assets/images/dish_paneer_tikka_1796123128829.jpg',
+        ingredients: 'paneer, tomatoes, cream, cashews, garam masala, naan',
+        price: 520,
+        preparationTimeMinutes: 25,
+        availableQuantity: 6,
+        isEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444403',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        categoryId: '33333333-3333-4333-8333-333333333302',
+        name: 'Pistachio Kheer Cup',
+        description: 'Creamy slow-simmered rice pudding topped with roasted green pistachios, rose petals, and saffron.',
+        imageUrl: '/assets/images/dish_pistachio_kheer_1796123129603.jpg',
+        ingredients: 'milk, rice, sugar, cardamom, pistachios, saffron',
+        price: 180,
+        preparationTimeMinutes: 10,
+        availableQuantity: 12,
+        isEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444404',
+        cafeId: '22222222-2222-4222-8222-222222222202',
+        categoryId: '33333333-3333-4333-8333-333333333303',
+        name: 'Cardamom Morning Bun',
+        description: 'Flaky braided brioche swirled with freshly ground green cardamom, brown butter, and pearl sugar.',
+        imageUrl: '/assets/images/dish_cardamom_bun_1796123130475.jpg',
+        ingredients: 'flour, butter, cardamom, sugar, milk',
+        price: 290,
+        preparationTimeMinutes: 15,
+        availableQuantity: 10,
+        isEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444405',
+        cafeId: '22222222-2222-4222-8222-222222222203',
+        categoryId: '33333333-3333-4333-8333-333333333304',
+        name: 'Home-style Daal Chawal',
+        description: 'Comforting yellow lentils tempered with garlic cumin tadka over steamed basmati rice.',
+        imageUrl: '/assets/images/cafe_kitchen_banner_1796123131707.jpg',
+        ingredients: 'lentils, basmati rice, garlic, cumin, ghee',
+        price: 280,
+        preparationTimeMinutes: 20,
+        availableQuantity: 10,
+        isEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    orders: [
+      {
+        id: '55555555-5555-4555-8555-555555555501',
+        orderNumber: 101,
+        customerId: '11111111-1111-4111-8111-111111111104',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        status: 'DELIVERED',
+        fulfillmentType: 'PICKUP',
+        deliveryAddress: null,
+        subtotal: 900,
+        discountAmount: 0,
+        total: 900,
+        promoCode: null,
+        notes: 'Extra raita please',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 120),
+        updatedAt: new Date(now.getTime() - 1000 * 60 * 60),
+      },
+      {
+        id: '55555555-5555-4555-8555-555555555502',
+        orderNumber: 102,
+        customerId: '11111111-1111-4111-8111-111111111104',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        status: 'COOKING',
+        fulfillmentType: 'DELIVERY',
+        deliveryAddress: 'Street 14, Gulberg II, Lahore',
+        subtotal: 630,
+        discountAmount: 0,
+        total: 630,
+        promoCode: null,
+        notes: 'Mild spice',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 25),
+        updatedAt: new Date(now.getTime() - 1000 * 60 * 10),
+      },
+    ],
+    orderItems: [
+      {
+        id: '66666666-6666-4666-8666-666666666601',
+        orderId: '55555555-5555-4555-8555-555555555501',
+        foodId: '44444444-4444-4444-8444-444444444401',
+        quantity: 2,
+        unitPrice: 450,
+        lineTotal: 900,
+      },
+      {
+        id: '66666666-6666-4666-8666-666666666602',
+        orderId: '55555555-5555-4555-8555-555555555502',
+        foodId: '44444444-4444-4444-8444-444444444401',
+        quantity: 1,
+        unitPrice: 450,
+        lineTotal: 450,
+      },
+      {
+        id: '66666666-6666-4666-8666-666666666603',
+        orderId: '55555555-5555-4555-8555-555555555502',
+        foodId: '44444444-4444-4444-8444-444444444403',
+        quantity: 1,
+        unitPrice: 180,
+        lineTotal: 180,
+      },
+    ],
+    subscriptions: [
+      {
+        id: '77777777-7777-4777-8777-777777777701',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        plan: 'PRO',
+        monthlyOrderLimit: null,
+        pricePerMonth: 3500,
+        status: 'ACTIVE',
+        currentPeriodStart: monthStart,
+        currentPeriodEnd: monthEnd,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '77777777-7777-4777-8777-777777777702',
+        cafeId: '22222222-2222-4222-8222-222222222202',
+        plan: 'FREE',
+        monthlyOrderLimit: 30,
+        pricePerMonth: 0,
+        status: 'ACTIVE',
+        currentPeriodStart: monthStart,
+        currentPeriodEnd: monthEnd,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: '77777777-7777-4777-8777-777777777703',
+        cafeId: '22222222-2222-4222-8222-222222222203',
+        plan: 'BASIC',
+        monthlyOrderLimit: null,
+        pricePerMonth: 1500,
+        status: 'ACTIVE',
+        currentPeriodStart: monthStart,
+        currentPeriodEnd: monthEnd,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    subscriptionPayments: [
+      {
+        id: '88888888-8888-4888-8888-888888888801',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        subscriptionId: '77777777-7777-4777-8777-777777777701',
+        plan: 'PRO',
+        amount: 3500,
+        status: 'PAID',
+        paymentMethod: 'MOCK_CARD',
+        referenceCode: 'PAY-PRO-1001',
+        createdAt: now,
+      },
+    ],
+    promotions: [
+      {
+        id: '99999999-9999-4999-8999-999999999901',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        code: 'HOME15',
+        title: '15% off homestyle lunch orders',
+        discountPercent: 15,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    reviews: [],
+  };
+
+  function pick(obj, select) {
+    if (!obj || !select) return obj;
+    const result = {};
+    for (const key of Object.keys(select)) {
+      if (select[key]) result[key] = obj[key];
+    }
+    return result;
+  }
+
+  function matchCondition(value, cond) {
+    if (cond === null || typeof cond !== 'object' || cond instanceof Date) {
+      return value === cond;
+    }
+    if ('in' in cond && Array.isArray(cond.in)) {
+      return cond.in.includes(value);
+    }
+    if ('notIn' in cond && Array.isArray(cond.notIn)) {
+      return !cond.notIn.includes(value);
+    }
+    if ('not' in cond) {
+      return value !== cond.not;
+    }
+    if ('contains' in cond) {
+      return typeof value === 'string' && value.toLowerCase().includes(String(cond.contains).toLowerCase());
+    }
+    if ('gt' in cond) {
+      if (cond.gt instanceof Date) return new Date(value) > cond.gt;
+      if (!(Number(value) > Number(cond.gt))) return false;
+    }
+    if ('gte' in cond) {
+      if (cond.gte instanceof Date) return new Date(value) >= cond.gte;
+      if (!(Number(value) >= Number(cond.gte))) return false;
+    }
+    if ('lt' in cond) {
+      if (cond.lt instanceof Date) return new Date(value) < cond.lt;
+      if (!(Number(value) < Number(cond.lt))) return false;
+    }
+    if ('lte' in cond) {
+      if (cond.lte instanceof Date) return new Date(value) <= cond.lte;
+      if (!(Number(value) <= Number(cond.lte))) return false;
+    }
+    return true;
+  }
+
+  function matchWhere(item, where, modelName) {
+    if (!where) return true;
+    for (const [key, cond] of Object.entries(where)) {
+      if (cond === undefined) continue;
+      if (key === 'OR') {
+        if (!cond.some((sub) => matchWhere(item, sub, modelName))) return false;
+        continue;
+      }
+      if (key === 'AND') {
+        const list = Array.isArray(cond) ? cond : [cond];
+        if (!list.every((sub) => matchWhere(item, sub, modelName))) return false;
+        continue;
+      }
+      if (key === 'NOT') {
+        if (matchWhere(item, cond, modelName)) return false;
+        continue;
+      }
+      if (key === 'cafeId_code' && modelName === 'promotion') {
+        if (item.cafeId !== cond.cafeId || item.code !== cond.code) return false;
+        continue;
+      }
+      if (modelName === 'cafe' && key === 'owner' && cond) {
+        const owner = store.users.find((u) => u.id === item.ownerId);
+        if (!owner || !matchWhere(owner, cond, 'user')) return false;
+        continue;
+      }
+      if (modelName === 'cafe' && key === 'foods' && cond?.some) {
+        const cafeFoods = store.foods.filter((f) => f.cafeId === item.id);
+        if (!cafeFoods.some((f) => matchWhere(f, cond.some, 'food'))) return false;
+        continue;
+      }
+      if (modelName === 'food' && key === 'category' && cond) {
+        const cat = store.categories.find((c) => c.id === item.categoryId);
+        if (!cat || !matchWhere(cat, cond, 'category')) return false;
+        continue;
+      }
+      if (modelName === 'food' && key === 'cafe' && cond) {
+        const cafe = store.cafes.find((c) => c.id === item.cafeId);
+        if (!cafe || !matchWhere(cafe, cond, 'cafe')) return false;
+        continue;
+      }
+      if (!matchCondition(item[key], cond)) return false;
+    }
+    return true;
+  }
+
+  function sortItems(items, orderBy) {
+    if (!orderBy) return items;
+    const clauses = Array.isArray(orderBy) ? orderBy : [orderBy];
+    return [...items].sort((a, b) => {
+      for (const clause of clauses) {
+        for (const [field, dir] of Object.entries(clause)) {
+          const av = a[field];
+          const bv = b[field];
+          if (av === bv) continue;
+          const cmp = av < bv ? -1 : 1;
+          return dir === 'desc' ? -cmp : cmp;
+        }
+      }
+      return 0;
+    });
+  }
+
+  function hydrateCafe(cafe, include) {
+    if (!cafe) return null;
+    if (!include) return { ...cafe };
+    const out = { ...cafe };
+    if (include.owner) {
+      const owner = store.users.find((u) => u.id === cafe.ownerId) || null;
+      out.owner = owner && include.owner.select ? pick(owner, include.owner.select) : owner ? { ...owner } : null;
+    }
+    if (include.subscription) {
+      const sub = store.subscriptions.find((s) => s.cafeId === cafe.id) || null;
+      out.subscription = sub ? { ...sub } : null;
+    }
+    if (include.promotions) {
+      let promos = store.promotions.filter(
+        (p) => p.cafeId === cafe.id && matchWhere(p, include.promotions.where, 'promotion')
+      );
+      if (include.promotions.orderBy) promos = sortItems(promos, include.promotions.orderBy);
+      out.promotions = promos.map((p) => ({ ...p }));
+    }
+    if (include.categories) {
+      let cats = store.categories.filter((c) => c.cafeId === cafe.id);
+      if (include.categories.orderBy) cats = sortItems(cats, include.categories.orderBy);
+      out.categories = cats.map((c) => ({ ...c }));
+    }
+    if (include.foods) {
+      let foods = store.foods.filter(
+        (f) => f.cafeId === cafe.id && matchWhere(f, include.foods.where, 'food')
+      );
+      if (include.foods.orderBy) foods = sortItems(foods, include.foods.orderBy);
+      out.foods = foods.map((f) => hydrateFood(f, include.foods.include));
+    }
+    if (include._count?.select) {
+      out._count = {};
+      if (include._count.select.foods) {
+        out._count.foods = store.foods.filter((f) => f.cafeId === cafe.id && f.isEnabled).length;
+      }
+      if (include._count.select.reviews) {
+        out._count.reviews = store.reviews.filter((r) => r.cafeId === cafe.id).length;
+      }
+      if (include._count.select.orders) {
+        out._count.orders = store.orders.filter((o) => o.cafeId === cafe.id).length;
+      }
+    }
+    return out;
+  }
+
+  function hydrateFood(food, include) {
+    if (!food) return null;
+    if (!include) return { ...food };
+    const out = { ...food };
+    if (include.category) {
+      const cat = store.categories.find((c) => c.id === food.categoryId) || null;
+      out.category = cat && include.category.select ? pick(cat, include.category.select) : cat;
+    }
+    if (include.cafe) {
+      const cafe = store.cafes.find((c) => c.id === food.cafeId) || null;
+      out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+    }
+    return out;
+  }
+
+  function hydrateCategory(category, include) {
+    if (!category) return null;
+    if (!include) return { ...category };
+    const out = { ...category };
+    if (include._count?.select?.foods) {
+      out._count = {
+        foods: store.foods.filter((f) => f.categoryId === category.id).length,
+      };
+    }
+    return out;
+  }
+
+  function hydrateOrder(order, include) {
+    if (!order) return null;
+    if (!include) return { ...order };
+    const out = { ...order };
+    if (include.cafe) {
+      const cafe = store.cafes.find((c) => c.id === order.cafeId) || null;
+      out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+    }
+    if (include.customer) {
+      const customer = store.users.find((u) => u.id === order.customerId) || null;
+      out.customer =
+        customer && include.customer.select ? pick(customer, include.customer.select) : customer;
+    }
+    if (include.items) {
+      const items = store.orderItems.filter((oi) => oi.orderId === order.id);
+      out.items = items.map((oi) => {
+        const itemOut = { ...oi };
+        if (include.items.include?.food) {
+          const food = store.foods.find((f) => f.id === oi.foodId) || null;
+          itemOut.food =
+            food && include.items.include.food.select
+              ? pick(food, include.items.include.food.select)
+              : food;
+        }
+        return itemOut;
+      });
+    }
+    return out;
+  }
+
+  const client = {
+    user: {
+      findUnique: async ({ where }) => {
+        const found = store.users.find((u) => matchWhere(u, where, 'user'));
+        return found ? { ...found } : null;
+      },
+      findFirst: async ({ where }) => {
+        const found = store.users.find((u) => matchWhere(u, where, 'user'));
+        return found ? { ...found } : null;
+      },
+      count: async ({ where } = {}) =>
+        store.users.filter((u) => matchWhere(u, where, 'user')).length,
+      create: async ({ data }) => {
+        const ts = new Date();
+        const user = {
+          id: crypto.randomUUID(),
+          name: data.name,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          phone: data.phone ?? null,
+          avatarUrl: data.avatarUrl ?? null,
+          role: data.role || 'CUSTOMER',
+          isActive: data.isActive ?? true,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.users.push(user);
+        return { ...user };
+      },
+      update: async ({ where, data }) => {
+        const idx = store.users.findIndex((u) => matchWhere(u, where, 'user'));
+        if (idx === -1) throw new Error('User not found');
+        store.users[idx] = { ...store.users[idx], ...data, updatedAt: new Date() };
+        return { ...store.users[idx] };
+      },
+    },
+
+    cafe: {
+      findUnique: async ({ where, include }) => {
+        const found = store.cafes.find((c) => matchWhere(c, where, 'cafe'));
+        return hydrateCafe(found, include);
+      },
+      findFirst: async ({ where, include }) => {
+        const found = store.cafes.find((c) => matchWhere(c, where, 'cafe'));
+        return hydrateCafe(found, include);
+      },
+      findMany: async ({ where, skip = 0, take, orderBy, include } = {}) => {
+        let list = store.cafes.filter((c) => matchWhere(c, where, 'cafe'));
+        list = sortItems(list, orderBy);
+        if (skip) list = list.slice(skip);
+        if (take !== undefined) list = list.slice(0, take);
+        return list.map((c) => hydrateCafe(c, include));
+      },
+      count: async ({ where } = {}) =>
+        store.cafes.filter((c) => matchWhere(c, where, 'cafe')).length,
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const cafe = {
+          id: crypto.randomUUID(),
+          ownerId: data.ownerId,
+          name: data.name,
+          slug: data.slug,
+          description: data.description ?? null,
+          cuisineTags: data.cuisineTags ?? null,
+          awningColor: data.awningColor || '#C84B31',
+          profileImageUrl: data.profileImageUrl ?? null,
+          bannerImageUrl: data.bannerImageUrl ?? null,
+          locationText: data.locationText ?? null,
+          latitude: data.latitude ?? null,
+          longitude: data.longitude ?? null,
+          openingTime: data.openingTime ?? null,
+          closingTime: data.closingTime ?? null,
+          supportsDelivery: data.supportsDelivery ?? false,
+          supportsPickup: data.supportsPickup ?? true,
+          status: data.status || 'APPROVED',
+          isActive: data.isActive ?? true,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.cafes.push(cafe);
+        return hydrateCafe(cafe, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.cafes.findIndex((c) => matchWhere(c, where, 'cafe'));
+        if (idx === -1) throw new Error('Cafe not found');
+        store.cafes[idx] = { ...store.cafes[idx], ...data, updatedAt: new Date() };
+        return hydrateCafe(store.cafes[idx], include);
+      },
+    },
+
+    category: {
+      findUnique: async ({ where }) => {
+        const found = store.categories.find((c) => matchWhere(c, where, 'category'));
+        return found ? { ...found } : null;
+      },
+      findFirst: async ({ where }) => {
+        const found = store.categories.find((c) => matchWhere(c, where, 'category'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.categories.filter((c) => matchWhere(c, where, 'category'));
+        list = sortItems(list, orderBy);
+        return list.map((c) => hydrateCategory(c, include));
+      },
+      create: async ({ data }) => {
+        const cat = {
+          id: crypto.randomUUID(),
+          cafeId: data.cafeId,
+          name: data.name,
+          sortOrder: data.sortOrder ?? 0,
+          createdAt: new Date(),
+        };
+        store.categories.push(cat);
+        return { ...cat };
+      },
+      update: async ({ where, data }) => {
+        const idx = store.categories.findIndex((c) => matchWhere(c, where, 'category'));
+        if (idx === -1) throw new Error('Category not found');
+        store.categories[idx] = { ...store.categories[idx], ...data };
+        return { ...store.categories[idx] };
+      },
+      delete: async ({ where }) => {
+        const idx = store.categories.findIndex((c) => matchWhere(c, where, 'category'));
+        if (idx === -1) throw new Error('Category not found');
+        const [removed] = store.categories.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    food: {
+      findUnique: async ({ where, include }) => {
+        const found = store.foods.find((f) => matchWhere(f, where, 'food'));
+        return hydrateFood(found, include);
+      },
+      findMany: async ({ where, skip = 0, take, orderBy, include } = {}) => {
+        let list = store.foods.filter((f) => matchWhere(f, where, 'food'));
+        list = sortItems(list, orderBy);
+        if (skip) list = list.slice(skip);
+        if (take !== undefined) list = list.slice(0, take);
+        return list.map((f) => hydrateFood(f, include));
+      },
+      count: async ({ where } = {}) =>
+        store.foods.filter((f) => matchWhere(f, where, 'food')).length,
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const food = {
+          id: crypto.randomUUID(),
+          cafeId: data.cafeId,
+          categoryId: data.categoryId ?? null,
+          name: data.name,
+          description: data.description ?? null,
+          imageUrl: data.imageUrl ?? null,
+          ingredients: data.ingredients ?? null,
+          price: Number(data.price),
+          preparationTimeMinutes: data.preparationTimeMinutes ?? null,
+          availableQuantity: data.availableQuantity ?? 0,
+          isEnabled: data.isEnabled ?? true,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.foods.push(food);
+        return hydrateFood(food, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.foods.findIndex((f) => matchWhere(f, where, 'food'));
+        if (idx === -1) throw new Error('Food not found');
+        const current = store.foods[idx];
+        const next = { ...current, updatedAt: new Date() };
+        for (const [k, v] of Object.entries(data)) {
+          if (k === 'availableQuantity' && v && typeof v === 'object') {
+            if ('increment' in v) next.availableQuantity += v.increment;
+            else if ('decrement' in v) next.availableQuantity -= v.decrement;
+          } else {
+            next[k] = v;
+          }
+        }
+        store.foods[idx] = next;
+        return hydrateFood(next, include);
+      },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (let i = 0; i < store.foods.length; i++) {
+          if (matchWhere(store.foods[i], where, 'food')) {
+            count++;
+            for (const [k, v] of Object.entries(data)) {
+              if (k === 'availableQuantity' && v && typeof v === 'object') {
+                if ('decrement' in v) store.foods[i].availableQuantity -= v.decrement;
+                else if ('increment' in v) store.foods[i].availableQuantity += v.increment;
+              } else {
+                store.foods[i][k] = v;
+              }
+            }
+            store.foods[i].updatedAt = new Date();
+          }
+        }
+        return { count };
+      },
+      delete: async ({ where }) => {
+        const idx = store.foods.findIndex((f) => matchWhere(f, where, 'food'));
+        if (idx === -1) throw new Error('Food not found');
+        const [removed] = store.foods.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    order: {
+      findUnique: async ({ where, include }) => {
+        const found = store.orders.find((o) => matchWhere(o, where, 'order'));
+        return hydrateOrder(found, include);
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.orders.filter((o) => matchWhere(o, where, 'order'));
+        list = sortItems(list, orderBy);
+        return list.map((o) => hydrateOrder(o, include));
+      },
+      count: async ({ where } = {}) =>
+        store.orders.filter((o) => matchWhere(o, where, 'order')).length,
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const orderId = crypto.randomUUID();
+        const maxNum = store.orders.reduce((max, o) => Math.max(max, o.orderNumber || 100), 100);
+        const order = {
+          id: orderId,
+          orderNumber: data.orderNumber ?? maxNum + 1,
+          customerId: data.customerId,
+          cafeId: data.cafeId,
+          status: data.status || 'PLACED',
+          fulfillmentType: data.fulfillmentType || 'PICKUP',
+          deliveryAddress: data.deliveryAddress ?? null,
+          subtotal: Number(data.subtotal),
+          discountAmount: Number(data.discountAmount ?? 0),
+          total: Number(data.total),
+          promoCode: data.promoCode ?? null,
+          notes: data.notes ?? null,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.orders.push(order);
+        if (data.items?.create) {
+          for (const item of data.items.create) {
+            store.orderItems.push({
+              id: crypto.randomUUID(),
+              orderId,
+              foodId: item.foodId,
+              quantity: item.quantity,
+              unitPrice: Number(item.unitPrice),
+              lineTotal: Number(item.lineTotal),
+            });
+          }
+        }
+        return hydrateOrder(order, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.orders.findIndex((o) => matchWhere(o, where, 'order'));
+        if (idx === -1) throw new Error('Order not found');
+        store.orders[idx] = { ...store.orders[idx], ...data, updatedAt: new Date() };
+        return hydrateOrder(store.orders[idx], include);
+      },
+    },
+
+    orderItem: {
+      count: async ({ where } = {}) =>
+        store.orderItems.filter((oi) => matchWhere(oi, where, 'orderItem')).length,
+    },
+
+    subscription: {
+      findUnique: async ({ where }) => {
+        const found = store.subscriptions.find((s) => matchWhere(s, where, 'subscription'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where } = {}) =>
+        store.subscriptions.filter((s) => matchWhere(s, where, 'subscription')).map((s) => ({ ...s })),
+      create: async ({ data }) => {
+        const ts = new Date();
+        const sub = {
+          id: crypto.randomUUID(),
+          cafeId: data.cafeId,
+          plan: data.plan || 'FREE',
+          monthlyOrderLimit: data.monthlyOrderLimit === undefined ? 30 : data.monthlyOrderLimit,
+          pricePerMonth: Number(data.pricePerMonth ?? 0),
+          status: data.status || 'ACTIVE',
+          currentPeriodStart: data.currentPeriodStart || ts,
+          currentPeriodEnd:
+            data.currentPeriodEnd || new Date(ts.getFullYear(), ts.getMonth() + 1, 1),
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.subscriptions.push(sub);
+        return { ...sub };
+      },
+      update: async ({ where, data }) => {
+        const idx = store.subscriptions.findIndex((s) => matchWhere(s, where, 'subscription'));
+        if (idx === -1) throw new Error('Subscription not found');
+        store.subscriptions[idx] = {
+          ...store.subscriptions[idx],
+          ...data,
+          updatedAt: new Date(),
+        };
+        return { ...store.subscriptions[idx] };
+      },
+      upsert: async ({ where, create, update }) => {
+        const idx = store.subscriptions.findIndex((s) => matchWhere(s, where, 'subscription'));
+        if (idx === -1) {
+          return client.subscription.create({ data: create });
+        }
+        return client.subscription.update({ where, data: update });
+      },
+    },
+
+    subscriptionPayment: {
+      findMany: async ({ where, orderBy } = {}) => {
+        let list = store.subscriptionPayments.filter((p) =>
+          matchWhere(p, where, 'subscriptionPayment')
+        );
+        list = sortItems(list, orderBy);
+        return list.map((p) => ({ ...p }));
+      },
+      create: async ({ data }) => {
+        const payment = {
+          id: crypto.randomUUID(),
+          cafeId: data.cafeId,
+          subscriptionId: data.subscriptionId,
+          plan: data.plan,
+          amount: Number(data.amount),
+          status: data.status || 'PAID',
+          paymentMethod: data.paymentMethod || 'MOCK_CARD',
+          referenceCode: data.referenceCode,
+          createdAt: new Date(),
+        };
+        store.subscriptionPayments.push(payment);
+        return { ...payment };
+      },
+    },
+
+    promotion: {
+      findMany: async ({ where, orderBy } = {}) => {
+        let list = store.promotions.filter((p) => matchWhere(p, where, 'promotion'));
+        list = sortItems(list, orderBy);
+        return list.map((p) => ({ ...p }));
+      },
+      findUnique: async ({ where }) => {
+        const found = store.promotions.find((p) => matchWhere(p, where, 'promotion'));
+        return found ? { ...found } : null;
+      },
+      findFirst: async ({ where }) => {
+        const found = store.promotions.find((p) => matchWhere(p, where, 'promotion'));
+        return found ? { ...found } : null;
+      },
+      create: async ({ data }) => {
+        const ts = new Date();
+        const promo = {
+          id: crypto.randomUUID(),
+          cafeId: data.cafeId,
+          code: String(data.code).toUpperCase(),
+          title: data.title,
+          discountPercent: Number(data.discountPercent),
+          isActive: data.isActive ?? true,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.promotions.push(promo);
+        return { ...promo };
+      },
+      update: async ({ where, data }) => {
+        const idx = store.promotions.findIndex((p) => matchWhere(p, where, 'promotion'));
+        if (idx === -1) throw new Error('Promotion not found');
+        store.promotions[idx] = { ...store.promotions[idx], ...data, updatedAt: new Date() };
+        return { ...store.promotions[idx] };
+      },
+      delete: async ({ where }) => {
+        const idx = store.promotions.findIndex((p) => matchWhere(p, where, 'promotion'));
+        if (idx === -1) throw new Error('Promotion not found');
+        const [removed] = store.promotions.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    $transaction: async (arg) => {
+      if (typeof arg === 'function') {
+        return arg(client);
+      }
+      if (Array.isArray(arg)) {
+        return Promise.all(arg);
+      }
+      return [];
+    },
+
+    $disconnect: async () => {},
+  };
+
+  return client;
+}
+
+let prisma;
+try {
+  if (!env.databaseUrl) {
+    throw new Error('DATABASE_URL not set');
+  }
+  const { PrismaClient } = require('@prisma/client');
+  prisma = new PrismaClient({
+    log: env.nodeEnv === 'development' ? ['warn', 'error'] : ['error'],
+  });
+} catch {
+  prisma = createMockPrisma();
+}
 
 module.exports = prisma;

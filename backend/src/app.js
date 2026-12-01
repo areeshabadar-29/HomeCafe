@@ -2,6 +2,8 @@
 // so the app instance can be imported directly in tests without
 // binding a real port.
 
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -16,17 +18,24 @@ const authRoutes = require('./routes/auth.routes');
 const cafeRoutes = require('./routes/cafe.routes');
 const publicFoodRoutes = require('./routes/publicFood.routes');
 const orderRoutes = require('./routes/order.routes');
+const adminRoutes = require('./routes/admin.routes');
 const { UPLOAD_ROOT } = require('./middleware/upload');
-// Further route modules are added here as each phase adds them, e.g.:
-// const reviewRoutes = require('./routes/review.routes');
 
 const app = express();
 
+app.set('trust proxy', 1);
+
 // --- Security & parsing middleware ---
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    xFrameOptions: false,
+  })
+);
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: process.env.CLIENT_URL || true,
     credentials: true,
   })
 );
@@ -52,24 +61,31 @@ app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'HomeCafe API is running' });
 });
 
-// --- Uploaded images (local dev only; production serves these from
-// object storage / CDN instead). crossOriginResourcePolicy is relaxed so
-// the frontend on a different port can display them. ---
+// --- Uploaded images ---
 app.use(
   `/${env.uploadDir}`,
   helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }),
   express.static(UPLOAD_ROOT)
 );
 
-// --- Feature routes (mounted here as each phase adds them) ---
+// --- Feature routes ---
 app.use('/api/auth', authRoutes);
 app.use('/api/cafes', cafeRoutes);
 app.use('/api/foods', publicFoodRoutes);
 app.use('/api/orders', orderRoutes);
-// app.use('/api/reviews', reviewRoutes);
-// app.use('/api/favorites', favoriteRoutes);
-// app.use('/api/notifications', notificationRoutes);
-// app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminRoutes);
+
+// --- Serve built React frontend + SPA fallback ---
+const frontendDist = path.resolve(__dirname, '../../frontend/dist');
+if (fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith(`/${env.uploadDir}/`)) {
+      return next();
+    }
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 // --- 404 + error handling (always last) ---
 app.use(notFound);

@@ -1,17 +1,16 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 
-// Wrap a route element: <ProtectedRoute roles={['CAFE_OWNER']}><Page /></ProtectedRoute>
-// `roles` omitted = any authenticated user is allowed.
 function ProtectedRoute({ children, roles }) {
   const { user, isAuthenticated, initializing } = useAuth();
+  const location = useLocation();
 
   if (initializing) {
-    return null; // or a spinner component once one exists
+    return <p className="container" style={{ paddingTop: '2rem' }}>Checking session…</p>;
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
   if (roles && !roles.includes(user.role)) {

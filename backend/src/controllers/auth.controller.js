@@ -3,43 +3,54 @@ const authService = require('../services/auth.service');
 const env = require('../config/env');
 const { sendSuccess } = require('../utils/ApiResponse');
 
-const REFRESH_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: env.refreshCookie.secure,
-  sameSite: 'lax',
-  path: '/api/auth', // only sent back on auth endpoints, not every request
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days, matches JWT_REFRESH_EXPIRES_IN default
-};
-
-function setRefreshCookie(res, token) {
-  res.cookie(env.refreshCookie.name, token, REFRESH_COOKIE_OPTIONS);
+function getRefreshCookieOptions(req) {
+  const isHttps =
+    env.refreshCookie.secure ||
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https';
+  return {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    path: '/api/auth',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
 }
 
-function clearRefreshCookie(res) {
-  res.clearCookie(env.refreshCookie.name, { path: REFRESH_COOKIE_OPTIONS.path });
+function setRefreshCookie(req, res, token) {
+  res.cookie(env.refreshCookie.name, token, getRefreshCookieOptions(req));
+}
+
+function clearRefreshCookie(req, res) {
+  const opts = getRefreshCookieOptions(req);
+  res.clearCookie(env.refreshCookie.name, {
+    path: opts.path,
+    secure: opts.secure,
+    sameSite: opts.sameSite,
+  });
 }
 
 const register = asyncHandler(async (req, res) => {
   const { user, accessToken, refreshToken } = await authService.register(req.body);
-  setRefreshCookie(res, refreshToken);
+  setRefreshCookie(req, res, refreshToken);
   sendSuccess(res, 201, 'Account created', { user, accessToken });
 });
 
 const login = asyncHandler(async (req, res) => {
   const { user, accessToken, refreshToken } = await authService.login(req.body);
-  setRefreshCookie(res, refreshToken);
+  setRefreshCookie(req, res, refreshToken);
   sendSuccess(res, 200, 'Logged in', { user, accessToken });
 });
 
 const refresh = asyncHandler(async (req, res) => {
   const incomingRefreshToken = req.cookies?.[env.refreshCookie.name];
   const { user, accessToken, refreshToken } = await authService.refresh(incomingRefreshToken);
-  setRefreshCookie(res, refreshToken);
+  setRefreshCookie(req, res, refreshToken);
   sendSuccess(res, 200, 'Token refreshed', { user, accessToken });
 });
 
 const logout = asyncHandler(async (req, res) => {
-  clearRefreshCookie(res);
+  clearRefreshCookie(req, res);
   sendSuccess(res, 200, 'Logged out');
 });
 
@@ -48,4 +59,23 @@ const me = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Current user', { user });
 });
 
-module.exports = { register, login, refresh, logout, me };
+const superAdminStatus = asyncHandler(async (req, res) => {
+  const status = await authService.getSuperAdminBootstrapStatus();
+  sendSuccess(res, 200, 'Super Admin status', status);
+});
+
+const claimSuperAdmin = asyncHandler(async (req, res) => {
+  const { user, accessToken, refreshToken } = await authService.claimSuperAdmin(req.body);
+  setRefreshCookie(req, res, refreshToken);
+  sendSuccess(res, 201, 'Super Admin claimed', { user, accessToken });
+});
+
+module.exports = {
+  register,
+  login,
+  refresh,
+  logout,
+  me,
+  superAdminStatus,
+  claimSuperAdmin,
+};

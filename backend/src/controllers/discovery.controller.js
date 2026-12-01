@@ -21,4 +21,12 @@ const getCafeProfile = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Café profile', profile);
 });
 
-module.exports = { listCafes, searchFoods, getCafeProfile };
+const getCafeProfileBySlug = asyncHandler(async (req, res) => {
+  const profile = await discoveryService.getCafeProfileBySlug(req.params.slug);
+  if (!profile) {
+    throw ApiError.notFound('Café not found');
+  }
+  sendSuccess(res, 200, 'Café profile', profile);
+});
+
+module.exports = { listCafes, searchFoods, getCafeProfile, getCafeProfileBySlug };

@@ -4,11 +4,12 @@ import discoveryApi from '../api/discovery.api';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
 
 function CafeProfilePage() {
-  const { cafeId } = useParams();
+  const { slug, cafeId } = useParams();
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -17,14 +18,16 @@ function CafeProfilePage() {
       setLoading(true);
       setError('');
       try {
-        const data = await discoveryApi.getCafeProfile(cafeId);
+        const data = slug
+          ? await discoveryApi.getCafeProfileBySlug(slug)
+          : await discoveryApi.getCafeProfile(cafeId);
         if (!cancelled) setProfile(data);
       } catch (err) {
         if (!cancelled) {
           setError(
             err.response?.status === 404
-              ? 'This café is not available.'
-              : 'Could not load this café.'
+              ? 'This kitchen is not available right now.'
+              : 'Could not load this kitchen.'
           );
         }
       } finally {
@@ -33,19 +36,30 @@ function CafeProfilePage() {
     }
 
     load();
-    // Guards against a stale response landing after the user navigates away.
     return () => {
       cancelled = true;
     };
-  }, [cafeId]);
+  }, [slug, cafeId]);
 
-  if (loading) return <p className="container">Loading café…</p>;
+  function handleCopyShareLink(publicPath) {
+    const url = `${window.location.origin}${publicPath}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 1800);
+      });
+    }
+  }
+
+  if (loading) return <p className="container storefront">Loading kitchen menu…</p>;
 
   if (error) {
     return (
-      <div className="container" style={{ paddingTop: '2rem' }}>
-        <p role="alert">{error}</p>
-        <Link to="/browse">← Back to browsing</Link>
+      <div className="container storefront">
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+        <Link to="/browse">← Back to kitchens</Link>
       </div>
     );
   }
@@ -54,60 +68,105 @@ function CafeProfilePage() {
   const fulfillment = [cafe.supportsPickup && 'Pickup', cafe.supportsDelivery && 'Delivery']
     .filter(Boolean)
     .join(' · ');
+  const awningColor = cafe.awningColor || '#1B4D3E';
+  const publicPath = cafe.slug ? `/cafe/${cafe.slug}` : `/cafes/${cafe.id}`;
 
   return (
-    <div className="container" style={{ paddingTop: '1rem' }}>
+    <div className="container storefront">
       <p>
-        <Link to="/browse">← Back to browsing</Link>
+        <Link to="/" className="text-link">
+          ← All kitchens
+        </Link>
       </p>
 
-      {cafe.bannerImageUrl && (
-        <img src={cafe.bannerImageUrl} alt="" className="profile-banner" />
-      )}
-
-      <header className="profile-header">
-        {cafe.profileImageUrl && (
-          <img src={cafe.profileImageUrl} alt="" className="profile-avatar" />
-        )}
-        <div>
+      <section className="kitchen-window">
+        <div className="kitchen-window__header" style={{ backgroundColor: awningColor }}>
+          <div className="kitchen-window__top">
+            <span className="kitchen-window__status">
+              Home kitchen · {cafe.isOpenNow === false ? 'Closed now' : 'Open now'}
+            </span>
+            <button
+              type="button"
+              className="kitchen-window__share"
+              onClick={() => handleCopyShareLink(publicPath)}
+            >
+              {copiedLink ? 'Link copied ✓' : `Share ${publicPath}`}
+            </button>
+          </div>
           <h1>{cafe.name}</h1>
-          <p className="cafe-card__meta">
-            {cafe.locationText || 'Location not set'}
-            {cafe.owner?.name && ` · by ${cafe.owner.name}`}
-          </p>
-          <p className="cafe-card__meta">
+          <p className="kitchen-window__sub">
+            {cafe.owner?.name ? `Cooked by ${cafe.owner.name}` : 'Neighborhood kitchen'}
             {cafe.openingTime && cafe.closingTime
-              ? `${cafe.openingTime} – ${cafe.closingTime}`
-              : 'Hours not set'}
-            {fulfillment && ` · ${fulfillment}`}
-            {cafe.isOpenNow === true && ' · Open now'}
-            {cafe.isOpenNow === false && ' · Closed now'}
+              ? ` · Today ${cafe.openingTime} – ${cafe.closingTime}`
+              : ''}
           </p>
         </div>
-      </header>
 
-      {cafe.description && <p>{cafe.description}</p>}
+        {/* Scalloped awning edge */}
+        <div
+          className="kitchen-window__scallops"
+          style={{ '--awning-color': awningColor }}
+          aria-hidden="true"
+        />
 
-      <h2>Menu ({totalItems})</h2>
+        <div className="kitchen-window__meta">
+          <div className="kitchen-window__meta-row">
+            {cafe.profileImageUrl && (
+              <img
+                src={cafe.profileImageUrl}
+                alt={cafe.name}
+                className="profile-avatar"
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <div>
+              <p className="cafe-card__meta">
+                {cafe.locationText || 'Location not set'}
+                {fulfillment ? ` · ${fulfillment}` : ''}
+                {cafe.cuisineTags ? ` · ${cafe.cuisineTags}` : ''}
+              </p>
+              {cafe.description && <p className="kitchen-window__desc">{cafe.description}</p>}
+            </div>
+          </div>
+
+          {cafe.activePromotions?.length > 0 && (
+            <div className="promo-callout">
+              <strong>
+                {cafe.activePromotions[0].discountPercent}% off with code{' '}
+                <span className="mono">{cafe.activePromotions[0].code}</span>
+              </strong>
+              <span> — {cafe.activePromotions[0].title}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="section-header" style={{ marginTop: '1.75rem' }}>
+        <h2>On the stove today ({totalItems})</h2>
+      </div>
 
       {menu.length === 0 ? (
-        <p style={{ color: '#6b7280' }}>This café hasn’t published any dishes yet.</p>
+        <div className="empty-panel">
+          <p className="cafe-card__meta">This kitchen hasn&apos;t published any dishes yet.</p>
+        </div>
       ) : (
         menu.map((group) => (
           <section key={group.categoryId ?? 'other'} style={{ marginTop: '1.5rem' }}>
-            <h3>{group.categoryName}</h3>
+            <h3 className="menu-group__title">{group.categoryName}</h3>
             <div className="food-grid">
               {group.foods.map((food) => (
-                <PublicFoodCard key={food.id} food={food} cafeId={cafe.id} cafeName={cafe.name} />
+                <PublicFoodCard
+                  key={food.id}
+                  food={food}
+                  cafeId={cafe.id}
+                  cafeName={cafe.name}
+                  cafeSlug={cafe.slug}
+                />
               ))}
             </div>
           </section>
         ))
       )}
-
-      <p style={{ color: '#6b7280', marginTop: '2rem' }}>
-        Reviews and favourites arrive in Phase 8.
-      </p>
     </div>
   );
 }

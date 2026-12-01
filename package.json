@@ -1,0 +1,17 @@
+{
+  "name": "homecafe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HomeCafe — Homemade food marketplace",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "cd frontend && ./node_modules/.bin/vite build && cd .. && node backend/src/server.js",
+    "build:frontend": "cd frontend && ./node_modules/.bin/vite build",
+    "build": "cd frontend && ./node_modules/.bin/vite build",
+    "start": "node backend/src/server.js",
+    "lint": "cd backend && ./node_modules/.bin/eslint src && cd ../frontend && ./node_modules/.bin/eslint src"
+  }
+}

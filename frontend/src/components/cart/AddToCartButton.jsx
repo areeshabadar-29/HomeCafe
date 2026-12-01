@@ -1,16 +1,7 @@
 import { useState } from 'react';
 import useCart from '../../hooks/useCart';
 
-/**
- * `food` needs id, name, price, imageUrl, availableQuantity, and cafeId +
- * cafeName (the two aren't always on a bare Food record, so callers that
- * only have a dish without its café — e.g. a search result — should pass
- * them through explicitly).
- *
- * Building a cart does not require an account — only checkout does, which
- * CartPage enforces. So this button works for anonymous visitors too.
- */
-function AddToCartButton({ food, cafeId, cafeName, disabled }) {
+function AddToCartButton({ food, cafeId, cafeName, cafeSlug, disabled, compact = false }) {
   const { addItem } = useCart();
   const [justAdded, setJustAdded] = useState(false);
 
@@ -26,6 +17,7 @@ function AddToCartButton({ food, cafeId, cafeName, disabled }) {
         availableQuantity: food.availableQuantity,
         cafeId: cafeId || food.cafeId,
         cafeName: cafeName || food.cafe?.name,
+        cafeSlug: cafeSlug || food.cafe?.slug,
       },
       1
     );
@@ -41,9 +33,10 @@ function AddToCartButton({ food, cafeId, cafeName, disabled }) {
       type="button"
       onClick={handleClick}
       disabled={disabled || soldOut}
-      className={justAdded ? '' : 'button--secondary'}
+      className={`${compact ? 'btn-plus' : justAdded ? '' : 'button--secondary'}`}
+      aria-label={soldOut ? `${food.name} sold out` : `Add ${food.name} to tiffin`}
     >
-      {soldOut ? 'Sold out' : justAdded ? 'Added ✓' : 'Add to cart'}
+      {compact ? (soldOut ? '×' : justAdded ? '✓' : '+') : soldOut ? 'Sold out' : justAdded ? 'Added ✓' : 'Add to tiffin'}
     </button>
   );
 }

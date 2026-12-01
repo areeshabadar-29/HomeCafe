@@ -40,11 +40,9 @@ function MenuManagementPage() {
     load();
   }, [load]);
 
-  if (cafeLoading) return <p className="container">Loading…</p>;
+  if (cafeLoading) return <p className="container storefront">Loading…</p>;
   if (!hasCafe) return <Navigate to="/cafe/create" replace />;
 
-  // --- Category handlers: refresh both lists, since a rename changes the
-  // category label shown on every food card. ---
   async function handleCreateCategory(fields) {
     await menuApi.createCategory(cafeId, fields);
     await load();
@@ -60,7 +58,6 @@ function MenuManagementPage() {
     await load();
   }
 
-  // --- Food handlers ---
   async function handleCreateFood(fields) {
     await menuApi.createFood(cafeId, fields);
     setAddingFood(false);
@@ -78,37 +75,56 @@ function MenuManagementPage() {
   }
 
   async function handleToggleEnabled(food) {
-    const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
-    replaceFood(updated);
+    try {
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      replaceFood(updated);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update dish visibility.');
+    }
   }
 
   async function handleQuantityChange(foodId, quantity) {
-    const updated = await menuApi.setFoodQuantity(cafeId, foodId, quantity);
-    replaceFood(updated);
+    try {
+      const updated = await menuApi.setFoodQuantity(cafeId, foodId, quantity);
+      replaceFood(updated);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update daily quantity.');
+    }
   }
 
   async function handleDeleteFood(food) {
-    if (!window.confirm(`Delete “${food.name}” from your menu?`)) return;
-    const result = await menuApi.deleteFood(cafeId, food.id);
-    if (result.deleted) {
-      setFoods((prev) => prev.filter((f) => f.id !== food.id));
-    } else {
-      // Had order history — the API hid it instead of deleting.
-      replaceFood(result.food);
+    try {
+      const result = await menuApi.deleteFood(cafeId, food.id);
+      if (result.deleted) {
+        setFoods((prev) => prev.filter((f) => f.id !== food.id));
+      } else {
+        replaceFood(result.food);
+      }
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete dish.');
     }
-    await load();
   }
 
   return (
-    <div className="container" style={{ paddingTop: '2rem' }}>
+    <div className="container storefront">
       <p>
-        <Link to="/cafe/dashboard">← Back to dashboard</Link>
+        <Link to="/cafe/dashboard" className="text-link">
+          ← Back to owner dashboard
+        </Link>
       </p>
 
-      <h1>Menu — {cafe.name}</h1>
+      <div className="section-header">
+        <h1>Menu &amp; daily stock — {cafe.name}</h1>
+        {cafe.slug && (
+          <Link to={`/cafe/${cafe.slug}`} className="text-link">
+            View public menu →
+          </Link>
+        )}
+      </div>
 
       {error && (
-        <p role="alert" style={{ color: 'crimson' }}>
+        <p role="alert" className="form-error">
           {error}
         </p>
       )}
@@ -124,7 +140,9 @@ function MenuManagementPage() {
         <div className="section-header">
           <h2>Dishes ({foods.length})</h2>
           {!addingFood && !editingFood && (
-            <button onClick={() => setAddingFood(true)}>Add a dish</button>
+            <button type="button" onClick={() => setAddingFood(true)}>
+              Add a dish
+            </button>
           )}
         </div>
 
@@ -159,7 +177,9 @@ function MenuManagementPage() {
         {loading ? (
           <p>Loading menu…</p>
         ) : foods.length === 0 ? (
-          <p style={{ color: '#6b7280' }}>No dishes yet. Add your first one above.</p>
+          <div className="empty-panel">
+            <p className="cafe-card__meta">No dishes yet. Add your first dish above.</p>
+          </div>
         ) : (
           <div className="food-grid">
             {foods.map((food) => (

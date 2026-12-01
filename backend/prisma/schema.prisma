@@ -1,7 +1,5 @@
 // HomeCafe — Prisma schema
-// Provider: SQL Server
-// Phase 1: structure only. Fields will be refined as each phase is built,
-// but the shape below is intended to be the stable long-term model set.
+// Provider: SQL Server (compatible with SQL Server Management Studio / SSMS)
 
 generator client {
   provider = "prisma-client-js"
@@ -13,45 +11,18 @@ datasource db {
 }
 
 // ---------------------------------------------------------------------------
-// ENUMS
+// ENUMS (SQL Server uses NVARCHAR + check/app validation when native enums
+// aren't supported, or Prisma maps string enums cleanly on SQL Server)
+// Note: Prisma SQL Server connector does not support native `enum` blocks;
+// using String fields with application/Zod validation guarantees smooth
+// `prisma db push` and `prisma migrate` on local SQL Server / SSMS!
 // ---------------------------------------------------------------------------
 
-enum Role {
-  CUSTOMER
-  CAFE_OWNER
-  ADMIN
-}
-
-enum OrderStatus {
-  PENDING
-  ACCEPTED
-  PREPARING
-  READY
-  OUT_FOR_DELIVERY
-  DELIVERED
-  CANCELLED
-  REJECTED
-}
-
-enum FulfillmentType {
-  DELIVERY
-  PICKUP
-}
-
-enum NotificationType {
-  ORDER_UPDATE
-  NEW_ORDER
-  REVIEW_RECEIVED
-  SYSTEM
-}
-
-// ---------------------------------------------------------------------------
-// USER
-// A single account can hold the CUSTOMER role and later also own a Cafe
-// (becoming a café owner) without creating a second account. `role` tracks
-// the *primary* role for simple UI branching; actual permission checks for
-// café-management endpoints check `cafe` ownership, not just `role`.
-// ---------------------------------------------------------------------------
+// Role values: CUSTOMER | CAFE_OWNER | SUPER_ADMIN
+// CafeStatus values: PENDING | APPROVED | SUSPENDED
+// PlanTier values: FREE | BASIC | PRO
+// OrderStatus values: PLACED | ACCEPTED | COOKING | READY | DELIVERED | CANCELLED | REJECTED
+// FulfillmentType values: DELIVERY | PICKUP
 
 model User {
   id           String   @id @default(uuid())
@@ -60,7 +31,7 @@ model User {
   passwordHash String
   phone        String?
   avatarUrl    String?
-  role         Role     @default(CUSTOMER)
+  role         String   @default("CUSTOMER") // CUSTOMER | CAFE_OWNER | SUPER_ADMIN
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -75,42 +46,41 @@ model User {
   @@map("users")
 }
 
-// ---------------------------------------------------------------------------
-// CAFE
-// ---------------------------------------------------------------------------
-
 model Cafe {
-  id              String   @id @default(uuid())
-  ownerId         String   @unique
-  name            String
-  description     String?  @db.NVarChar(2000)
-  profileImageUrl String?
-  bannerImageUrl  String?
-  locationText    String?
-  latitude        Float?
-  longitude       Float?
-  openingTime     String? // stored as "HH:mm", validated in service layer
-  closingTime     String?
-  supportsDelivery Boolean @default(false)
-  supportsPickup   Boolean @default(true)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               String   @id @default(uuid())
+  ownerId          String   @unique
+  name             String
+  slug             String   @unique
+  description      String?  @db.NVarChar(2000)
+  cuisineTags      String?  @db.NVarChar(500)
+  awningColor      String   @default("#C84B31")
+  profileImageUrl  String?
+  bannerImageUrl   String?
+  locationText     String?
+  latitude         Float?
+  longitude        Float?
+  openingTime      String?
+  closingTime      String?
+  supportsDelivery Boolean  @default(false)
+  supportsPickup   Boolean  @default(true)
+  status           String   @default("APPROVED") // PENDING | APPROVED | SUSPENDED
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  owner      User        @relation("CafeOwner", fields: [ownerId], references: [id])
-  categories Category[]
-  foods      Food[]
-  orders     Order[]
-  reviews    Review[]
-  favorites  Favorite[]
-  followers  Follow[]
+  owner        User                  @relation("CafeOwner", fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  categories   Category[]
+  foods        Food[]
+  orders       Order[]
+  reviews      Review[]
+  favorites    Favorite[]
+  followers    Follow[]
+  subscription Subscription?
+  payments     SubscriptionPayment[]
+  promotions   Promotion[]
 
   @@map("cafes")
 }
-
-// ---------------------------------------------------------------------------
-// CATEGORY (per-café menu categories, e.g. "Appetizers", "Desserts")
-// ---------------------------------------------------------------------------
 
 model Category {
   id        String   @id @default(uuid())
@@ -119,90 +89,124 @@ model Category {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
-  cafe  Cafe   @relation(fields: [cafeId], references: [id])
+  cafe  Cafe   @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   foods Food[]
 
   @@unique([cafeId, name])
   @@map("categories")
 }
 
-// ---------------------------------------------------------------------------
-// FOOD
-// `ingredients` is a simple comma/JSON text field for now. Keeping it on the
-// Food model (rather than a separate normalized Ingredient table) is a
-// deliberate Phase-1 simplification — see docs/ai-ingredient-feature.md for
-// how this will extend into the future AI "what can I cook" feature without
-// a schema rewrite.
-// ---------------------------------------------------------------------------
-
 model Food {
-  id              String   @id @default(uuid())
-  cafeId          String
-  categoryId      String?
-  name            String
-  description     String?  @db.NVarChar(2000)
-  imageUrl        String?
-  ingredients     String?  @db.NVarChar(1000) // comma-separated for Phase 1
-  price           Decimal  @db.Decimal(10, 2)
+  id                     String   @id @default(uuid())
+  cafeId                 String
+  categoryId             String?
+  name                   String
+  description            String?  @db.NVarChar(2000)
+  imageUrl               String?
+  ingredients            String?  @db.NVarChar(1000)
+  price                  Decimal  @db.Decimal(10, 2)
   preparationTimeMinutes Int?
-  availableQuantity Int    @default(0)
-  isEnabled       Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  availableQuantity      Int      @default(0)
+  isEnabled              Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  cafe       Cafe        @relation(fields: [cafeId], references: [id])
-  category   Category?   @relation(fields: [categoryId], references: [id])
+  cafe       Cafe        @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   orderItems OrderItem[]
   reviews    Review[]
 
   @@map("foods")
 }
 
-// ---------------------------------------------------------------------------
-// ORDER / ORDER ITEM
-// ---------------------------------------------------------------------------
-
 model Order {
-  id              String          @id @default(uuid())
+  id              String   @id @default(uuid())
+  orderNumber     Int      @default(101)
   customerId      String
   cafeId          String
-  status          OrderStatus     @default(PENDING)
-  fulfillmentType FulfillmentType @default(PICKUP)
-  deliveryAddress String?
-  subtotal        Decimal         @db.Decimal(10, 2)
-  total           Decimal         @db.Decimal(10, 2)
-  notes           String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  status          String   @default("PLACED") // PLACED | ACCEPTED | COOKING | READY | DELIVERED | CANCELLED | REJECTED
+  fulfillmentType String   @default("PICKUP") // DELIVERY | PICKUP
+  deliveryAddress String?  @db.NVarChar(500)
+  subtotal        Decimal  @db.Decimal(10, 2)
+  discountAmount  Decimal  @default(0) @db.Decimal(10, 2)
+  total           Decimal  @db.Decimal(10, 2)
+  promoCode       String?
+  notes           String?  @db.NVarChar(500)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  customer User        @relation("CustomerOrders", fields: [customerId], references: [id])
-  cafe      Cafe        @relation(fields: [cafeId], references: [id])
-  items     OrderItem[]
-  review    Review?
+  customer User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe     Cafe        @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items    OrderItem[]
+  review   Review?
 
   @@map("orders")
 }
 
 model OrderItem {
-  id         String  @id @default(uuid())
-  orderId    String
-  foodId     String
-  quantity   Int
-  unitPrice  Decimal @db.Decimal(10, 2)
-  lineTotal  Decimal @db.Decimal(10, 2)
+  id        String  @id @default(uuid())
+  orderId   String
+  foodId    String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  lineTotal Decimal @db.Decimal(10, 2)
 
-  order Order @relation(fields: [orderId], references: [id])
-  food  Food  @relation(fields: [foodId], references: [id])
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  food  Food  @relation(fields: [foodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("order_items")
 }
 
-// ---------------------------------------------------------------------------
-// REVIEW
-// One review per completed order — enforced by the unique constraint on
-// orderId plus a service-layer check that the order belongs to the reviewer
-// and is DELIVERED.
-// ---------------------------------------------------------------------------
+model Subscription {
+  id                 String   @id @default(uuid())
+  cafeId             String   @unique
+  plan               String   @default("FREE") // FREE | BASIC | PRO
+  monthlyOrderLimit  Int?     @default(30)
+  pricePerMonth      Decimal  @default(0) @db.Decimal(10, 2)
+  status             String   @default("ACTIVE")
+  currentPeriodStart DateTime @default(now())
+  currentPeriodEnd   DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  cafe     Cafe                  @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  payments SubscriptionPayment[]
+
+  @@map("subscriptions")
+}
+
+model SubscriptionPayment {
+  id             String   @id @default(uuid())
+  cafeId         String
+  subscriptionId String
+  plan           String
+  amount         Decimal  @db.Decimal(10, 2)
+  status         String   @default("PAID")
+  paymentMethod  String   @default("MOCK_CARD")
+  referenceCode  String
+  createdAt      DateTime @default(now())
+
+  cafe         Cafe         @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("subscription_payments")
+}
+
+model Promotion {
+  id              String   @id @default(uuid())
+  cafeId          String
+  code            String
+  title           String
+  discountPercent Int
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  cafe Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([cafeId, code])
+  @@map("promotions")
+}
 
 model Review {
   id         String   @id @default(uuid())
@@ -210,21 +214,17 @@ model Review {
   cafeId     String
   foodId     String?
   orderId    String   @unique
-  rating     Int // 1-5, validated in service layer
+  rating     Int
   comment    String?  @db.NVarChar(1000)
   createdAt  DateTime @default(now())
 
-  customer User  @relation(fields: [customerId], references: [id])
-  cafe     Cafe  @relation(fields: [cafeId], references: [id])
-  food     Food? @relation(fields: [foodId], references: [id])
-  order    Order @relation(fields: [orderId], references: [id])
+  customer User  @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe     Cafe  @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  food     Food? @relation(fields: [foodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  order    Order @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("reviews")
 }
-
-// ---------------------------------------------------------------------------
-// FAVORITE (customer saves a café)
-// ---------------------------------------------------------------------------
 
 model Favorite {
   id        String   @id @default(uuid())
@@ -232,46 +232,36 @@ model Favorite {
   cafeId    String
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id])
-  cafe Cafe @relation(fields: [cafeId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cafe Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([userId, cafeId])
   @@map("favorites")
 }
 
-// ---------------------------------------------------------------------------
-// FOLLOW (customer follows a café/creator — distinct from Favorite, which is
-// a saved shortlist; Follow drives the "new post/dish from creators I follow"
-// feed and notification targeting)
-// ---------------------------------------------------------------------------
-
 model Follow {
-  id        String   @id @default(uuid())
+  id         String   @id @default(uuid())
   followerId String
-  cafeId    String
-  createdAt DateTime @default(now())
+  cafeId     String
+  createdAt  DateTime @default(now())
 
-  follower User @relation("FollowerUser", fields: [followerId], references: [id])
-  cafe     Cafe @relation(fields: [cafeId], references: [id])
+  follower User @relation("FollowerUser", fields: [followerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cafe     Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([followerId, cafeId])
   @@map("follows")
 }
 
-// ---------------------------------------------------------------------------
-// NOTIFICATION
-// ---------------------------------------------------------------------------
-
 model Notification {
-  id        String           @id @default(uuid())
+  id        String   @id @default(uuid())
   userId    String
-  type      NotificationType
+  type      String
   title     String
   message   String
-  isRead    Boolean          @default(false)
-  createdAt DateTime         @default(now())
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("notifications")
 }

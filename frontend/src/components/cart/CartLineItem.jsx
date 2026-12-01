@@ -3,14 +3,21 @@ import { formatCurrency } from '../../utils/format';
 function CartLineItem({ item, onQuantityChange, onRemove }) {
   return (
     <div className="cart-line">
-      {item.imageUrl && <img src={item.imageUrl} alt="" className="cart-line__image" />}
+      {item.imageUrl && (
+        <img
+          src={item.imageUrl}
+          alt={item.name}
+          className="cart-line__image"
+          referrerPolicy="no-referrer"
+        />
+      )}
 
       <div className="cart-line__body">
         <div className="cart-line__header">
           <span>{item.name}</span>
-          <strong>{formatCurrency(item.price * item.quantity)}</strong>
+          <strong className="tabular-nums">{formatCurrency(item.price * item.quantity)}</strong>
         </div>
-        <p className="cafe-card__meta">{formatCurrency(item.price)} each</p>
+        <p className="cafe-card__meta tabular-nums">{formatCurrency(item.price)} each</p>
 
         <div className="cart-line__controls">
           <div className="quantity-stepper">
@@ -21,7 +28,7 @@ function CartLineItem({ item, onQuantityChange, onRemove }) {
             >
               −
             </button>
-            <span>{item.quantity}</span>
+            <span className="tabular-nums">{item.quantity}</span>
             <button
               type="button"
               onClick={() => onQuantityChange(item.foodId, item.quantity + 1)}

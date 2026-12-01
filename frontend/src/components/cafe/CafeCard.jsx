@@ -5,34 +5,65 @@ function CafeCard({ cafe }) {
     .filter(Boolean)
     .join(' · ');
 
+  const targetUrl = cafe.slug ? `/cafe/${cafe.slug}` : `/cafes/${cafe.id}`;
+  const awningColor = cafe.awningColor || '#C84B31';
+
   return (
     <article className="cafe-card">
-      <Link to={`/cafes/${cafe.id}`} className="cafe-card__link">
-        {cafe.bannerImageUrl ? (
-          <img src={cafe.bannerImageUrl} alt="" className="cafe-card__banner" />
-        ) : (
-          <div className="cafe-card__banner cafe-card__banner--empty" aria-hidden="true" />
-        )}
+      <Link to={targetUrl} className="cafe-card__link">
+        <div className="cafe-card__awning" style={{ backgroundColor: awningColor }} aria-hidden="true" />
+        <div className="cafe-card__media">
+          {cafe.bannerImageUrl ? (
+            <img
+              src={cafe.bannerImageUrl}
+              alt={`${cafe.name} kitchen`}
+              className="cafe-card__banner"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="cafe-card__banner cafe-card__banner--empty">
+              <span>{cafe.name.slice(0, 1).toUpperCase()}</span>
+            </div>
+          )}
+        </div>
 
         <div className="cafe-card__body">
           <header className="cafe-card__header">
             {cafe.profileImageUrl && (
-              <img src={cafe.profileImageUrl} alt="" className="cafe-card__avatar" />
+              <img
+                src={cafe.profileImageUrl}
+                alt=""
+                className="cafe-card__avatar"
+                referrerPolicy="no-referrer"
+              />
             )}
-            <div>
+            <div className="cafe-card__title-wrap">
               <h3>{cafe.name}</h3>
-              <p className="cafe-card__meta">{cafe.locationText || 'Location not set'}</p>
+              <p className="cafe-card__meta">
+                {cafe.owner?.name ? `by ${cafe.owner.name}` : 'Home kitchen'}
+                {cafe.locationText ? ` · ${cafe.locationText}` : ''}
+                {cafe.distanceKm !== null && cafe.distanceKm !== undefined
+                  ? ` · ${cafe.distanceKm} km`
+                  : ''}
+              </p>
             </div>
           </header>
 
           {cafe.description && <p className="cafe-card__description">{cafe.description}</p>}
 
-          <p className="cafe-card__meta">
-            {cafe.foodCount} {cafe.foodCount === 1 ? 'dish' : 'dishes'}
-            {fulfillment && ` · ${fulfillment}`}
-            {/* isOpenNow is null when the owner hasn't set hours */}
-            {cafe.isOpenNow === true && ' · Open now'}
-            {cafe.isOpenNow === false && ' · Closed now'}
+          {cafe.activePromotion && (
+            <p className="cafe-card__promo">
+              {cafe.activePromotion.discountPercent}% off · Code {cafe.activePromotion.code}
+            </p>
+          )}
+
+          <p className="cafe-card__meta cafe-card__footer-meta">
+            <span>
+              {cafe.foodCount} {cafe.foodCount === 1 ? 'dish' : 'dishes'}
+            </span>
+            {fulfillment && <span>· {fulfillment}</span>}
+            {cafe.isOpenNow === true && <span className="status-text-open">· Open now</span>}
+            {cafe.isOpenNow === false && <span className="status-text-closed">· Closed</span>}
           </p>
         </div>
       </Link>

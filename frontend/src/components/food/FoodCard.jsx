@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/format';
 
-/**
- * One dish in the owner's menu list. Quantity is editable inline because
- * owners adjust "how many left today" far more often than anything else.
- */
 function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete }) {
   const [quantity, setQuantity] = useState(String(food.availableQuantity));
   const [savingQuantity, setSavingQuantity] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   async function handleQuantitySave() {
     const parsed = Number(quantity);
@@ -24,12 +21,23 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
 
   return (
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
-      {food.imageUrl && <img src={food.imageUrl} alt="" className="food-card__image" />}
+      {food.imageUrl ? (
+        <img
+          src={food.imageUrl}
+          alt={food.name}
+          className="food-card__image"
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <div className="food-card__image food-card__image--empty">
+          <span>{food.name.slice(0, 1).toUpperCase()}</span>
+        </div>
+      )}
 
       <div className="food-card__body">
         <header className="food-card__header">
           <h3>{food.name}</h3>
-          <strong>{formatCurrency(food.price)}</strong>
+          <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
         </header>
 
         <p className="food-card__meta">
@@ -39,14 +47,10 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
           {food.isEnabled && food.availableQuantity === 0 && ' · Sold out'}
         </p>
 
-        {food.description && <p>{food.description}</p>}
+        {food.description && <p className="food-card__desc">{food.description}</p>}
 
         {food.ingredientList?.length > 0 && (
-          <ul className="ingredient-tags">
-            {food.ingredientList.map((ingredient) => (
-              <li key={ingredient}>{ingredient}</li>
-            ))}
-          </ul>
+          <p className="food-card__ingredients">{food.ingredientList.join(' · ')}</p>
         )}
 
         <div className="food-card__quantity">
@@ -63,13 +67,41 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
         </div>
 
         <div className="food-card__actions">
-          <button onClick={() => onEdit(food)}>Edit</button>
-          <button onClick={() => onToggleEnabled(food)} className="button--secondary">
+          <button type="button" onClick={() => onEdit(food)}>
+            Edit
+          </button>
+          <button type="button" onClick={() => onToggleEnabled(food)} className="button--secondary">
             {food.isEnabled ? 'Hide' : 'Show'}
           </button>
-          <button onClick={() => onDelete(food)} className="button--danger">
-            Delete
-          </button>
+          {confirmingDelete ? (
+            <>
+              <button
+                type="button"
+                className="button--danger"
+                onClick={() => {
+                  setConfirmingDelete(false);
+                  onDelete(food);
+                }}
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                className="button--secondary"
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="button--danger"
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
     </article>

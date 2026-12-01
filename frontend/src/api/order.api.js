@@ -20,4 +20,29 @@ async function cancelOrder(orderId) {
   return data.data.order;
 }
 
-export default { createOrder, listMyOrders, getOrder, cancelOrder };
+async function listCafeOrders(cafeId, status) {
+  const { data } = await client.get(`/cafes/${cafeId}/orders`, {
+    params: status ? { status } : undefined,
+  });
+  return data.data.orders;
+}
+
+async function updateCafeOrderStatus(cafeId, orderId, status) {
+  const { data } = await client.patch(`/cafes/${cafeId}/orders/${orderId}/status`, { status });
+  return data.data.order;
+}
+
+async function getCafeAnalytics(cafeId) {
+  const { data } = await client.get(`/cafes/${cafeId}/analytics`);
+  return data.data;
+}
+
+export default {
+  createOrder,
+  listMyOrders,
+  getOrder,
+  cancelOrder,
+  listCafeOrders,
+  updateCafeOrderStatus,
+  getCafeAnalytics,
+};

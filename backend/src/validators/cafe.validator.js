@@ -1,21 +1,33 @@
 const { z } = require('zod');
 
-// "HH:mm" 24-hour time, e.g. "09:00" or "21:30".
 const timeString = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm 24-hour format');
 
-// Multipart form fields arrive as strings, so booleans/numbers need coercing
-// before they reach Prisma.
 const booleanish = z
   .union([z.boolean(), z.enum(['true', 'false'])])
   .transform((v) => v === true || v === 'true');
 
 const coordinate = z.coerce.number().finite();
 
+const hexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Awning color must be a valid hex color (e.g. #C84B31)');
+
+const slugString = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug can only contain lowercase letters, numbers, and hyphens')
+  .min(2)
+  .max(80);
+
 const cafeFields = {
   name: z.string().trim().min(2, 'Café name must be at least 2 characters').max(100),
+  slug: slugString.optional(),
   description: z.string().trim().max(2000).optional(),
+  cuisineTags: z.string().trim().max(500).optional(),
+  awningColor: hexColor.optional(),
   locationText: z.string().trim().max(255).optional(),
   latitude: coordinate.min(-90).max(90).optional(),
   longitude: coordinate.min(-180).max(180).optional(),
@@ -29,7 +41,6 @@ const createCafeSchema = z.object({
   body: z.object(cafeFields),
 });
 
-// Every field optional on update — a PATCH may change just one thing.
 const updateCafeSchema = z.object({
   params: z.object({ cafeId: z.string().uuid('Invalid café id') }),
   body: z

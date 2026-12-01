@@ -1,15 +1,15 @@
-// Business logic for placing and reading orders. Café-owner-side status
-// transitions (accept/reject/prepare/etc.) live in a separate
-// order-management service in Phase 7 — this file only covers what the
-// customer does: place, view, cancel.
+// Business logic for customer ordering, tracking, owner Order Rail, and sales analytics.
 
 const prisma = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const { ROLES } = require('../constants/roles');
+const { CAFE_STATUS, PLAN_TIERS, PLAN_CATALOG } = require('../constants/plans');
 const {
   ORDER_STATUS,
+  isTransitionAllowed,
   isCustomerTransitionAllowed,
 } = require('../constants/orderStatus');
+const subscriptionService = require('./subscription.service');
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -18,15 +18,33 @@ function round2(n) {
 function toPublicOrder(order) {
   return {
     id: order.id,
+    orderNumber: order.orderNumber || 101,
     status: order.status,
     fulfillmentType: order.fulfillmentType,
     deliveryAddress: order.deliveryAddress,
     subtotal: Number(order.subtotal),
+    discountAmount: Number(order.discountAmount || 0),
     total: Number(order.total),
+    promoCode: order.promoCode || null,
     notes: order.notes,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
-    cafe: order.cafe ? { id: order.cafe.id, name: order.cafe.name } : undefined,
+    cafe: order.cafe
+      ? {
+          id: order.cafe.id,
+          name: order.cafe.name,
+          slug: order.cafe.slug,
+          awningColor: order.cafe.awningColor,
+          ownerName: order.cafe.owner?.name,
+        }
+      : undefined,
+    customer: order.customer
+      ? {
+          id: order.customer.id,
+          name: order.customer.name,
+          phone: order.customer.phone,
+        }
+      : undefined,
     items: (order.items || []).map((item) => ({
       id: item.id,
       foodId: item.foodId,
@@ -40,24 +58,31 @@ function toPublicOrder(order) {
 }
 
 const ORDER_INCLUDE = {
-  cafe: { select: { id: true, name: true, ownerId: true } },
+  cafe: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      awningColor: true,
+      ownerId: true,
+      owner: { select: { name: true } },
+    },
+  },
+  customer: { select: { id: true, name: true, phone: true } },
   items: { include: { food: { select: { name: true, imageUrl: true } } } },
 };
 
-/**
- * Places an order for one café's worth of items. Every price is re-read
- * from the database here — the client's cart only ever supplies foodId and
- * quantity, never a price, so a stale or tampered cart can't under-charge.
- *
- * Stock is decremented inside the same transaction using a conditional
- * `updateMany` (WHERE availableQuantity >= quantity) rather than a
- * read-then-write, so two customers racing for the last portion can't both
- * succeed.
- */
-async function createOrder(customerId, { cafeId, items, fulfillmentType, deliveryAddress, notes }) {
-  const cafe = await prisma.cafe.findUnique({ where: { id: cafeId } });
-  if (!cafe || !cafe.isActive) {
-    throw ApiError.notFound('Café not found');
+async function createOrder(
+  customerId,
+  { cafeId, items, fulfillmentType, deliveryAddress, notes, promoCode }
+) {
+  const cafe = await prisma.cafe.findUnique({
+    where: { id: cafeId },
+    include: { subscription: true },
+  });
+
+  if (!cafe || !cafe.isActive || cafe.status !== CAFE_STATUS.APPROVED) {
+    throw ApiError.notFound('Café not found or currently unavailable');
   }
 
   if (fulfillmentType === 'DELIVERY' && !cafe.supportsDelivery) {
@@ -67,8 +92,24 @@ async function createOrder(customerId, { cafeId, items, fulfillmentType, deliver
     throw ApiError.badRequest('This café does not offer pickup');
   }
 
-  // Merge duplicate lines (same dish added twice) into one quantity before
-  // touching stock, so a client bug can't double-decrement.
+  // Server-enforced monthly subscription order quota
+  await subscriptionService.assertOrderQuotaAvailable(cafeId);
+
+  let activePromo = null;
+  if (promoCode) {
+    const sub = cafe.subscription;
+    if (!sub || sub.plan !== PLAN_TIERS.PRO) {
+      throw ApiError.badRequest('Promo code is not valid for this café');
+    }
+    const normalized = String(promoCode).trim().toUpperCase();
+    activePromo = await prisma.promotion.findUnique({
+      where: { cafeId_code: { cafeId, code: normalized } },
+    });
+    if (!activePromo || !activePromo.isActive) {
+      throw ApiError.badRequest(`Promo code "${normalized}" is invalid or expired`);
+    }
+  }
+
   const quantityByFoodId = new Map();
   for (const item of items) {
     quantityByFoodId.set(item.foodId, (quantityByFoodId.get(item.foodId) || 0) + item.quantity);
@@ -89,8 +130,6 @@ async function createOrder(customerId, { cafeId, items, fulfillmentType, deliver
       const lineTotal = round2(unitPrice * quantity);
       subtotal += lineTotal;
 
-      // Conditional decrement: only succeeds if enough stock remains at
-      // the moment this line actually runs, not when the cart was built.
       const decremented = await tx.food.updateMany({
         where: { id: foodId, availableQuantity: { gte: quantity } },
         data: { availableQuantity: { decrement: quantity } },
@@ -106,19 +145,25 @@ async function createOrder(customerId, { cafeId, items, fulfillmentType, deliver
     }
 
     subtotal = round2(subtotal);
-    // No delivery fee or tax yet — total mirrors subtotal until Phase 11
-    // introduces payment/fee handling.
-    const total = subtotal;
+    const discountAmount = activePromo
+      ? round2((subtotal * activePromo.discountPercent) / 100)
+      : 0;
+    const total = round2(Math.max(0, subtotal - discountAmount));
+
+    const existingCount = await tx.order.count({ where: { cafeId } });
 
     return tx.order.create({
       data: {
+        orderNumber: 101 + existingCount,
         customerId,
         cafeId,
-        status: ORDER_STATUS.PENDING,
+        status: ORDER_STATUS.PLACED,
         fulfillmentType,
         deliveryAddress: fulfillmentType === 'DELIVERY' ? deliveryAddress : null,
         subtotal,
+        discountAmount,
         total,
+        promoCode: activePromo ? activePromo.code : null,
         notes,
         items: { create: orderItemsData },
       },
@@ -138,11 +183,6 @@ async function getMyOrders(customerId) {
   return orders.map(toPublicOrder);
 }
 
-/**
- * A single order is visible to the customer who placed it, the café that
- * received it, or an admin — nobody else. Same lookup will be reused by
- * Phase 7's "incoming orders" screen for the café-owner side.
- */
 async function getOrderById(orderId, requestingUser) {
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
   if (!order) {
@@ -151,7 +191,7 @@ async function getOrderById(orderId, requestingUser) {
 
   const isCustomer = order.customerId === requestingUser.id;
   const isCafeOwner = order.cafe.ownerId === requestingUser.id;
-  const isAdmin = requestingUser.role === ROLES.ADMIN;
+  const isAdmin = requestingUser.role === ROLES.SUPER_ADMIN;
 
   if (!isCustomer && !isCafeOwner && !isAdmin) {
     throw ApiError.forbidden('You do not have permission to view this order');
@@ -160,11 +200,6 @@ async function getOrderById(orderId, requestingUser) {
   return toPublicOrder(order);
 }
 
-/**
- * Customer-initiated cancellation. Restores the stock this order had
- * reserved — safe to do because a food row can never be hard-deleted once
- * it has order history (enforced in food.service.js's deleteFood).
- */
 async function cancelOrder(orderId, customerId) {
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
   if (!order) {
@@ -195,4 +230,160 @@ async function cancelOrder(orderId, customerId) {
   return toPublicOrder(updated);
 }
 
-module.exports = { createOrder, getMyOrders, getOrderById, cancelOrder, toPublicOrder };
+// --- Owner Order Rail & Analytics (tenant-isolated to cafeId) ---
+
+async function listCafeOrders(cafeId, { status } = {}) {
+  const orders = await prisma.order.findMany({
+    where: {
+      cafeId,
+      ...(status ? { status } : {}),
+    },
+    orderBy: [{ createdAt: 'desc' }],
+    include: ORDER_INCLUDE,
+  });
+  return orders.map(toPublicOrder);
+}
+
+async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
+  if (!order || order.cafeId !== cafeId) {
+    throw ApiError.notFound('Order not found');
+  }
+
+  if (!isTransitionAllowed(order.status, nextStatus)) {
+    throw ApiError.badRequest(`Cannot move an order from ${order.status} to ${nextStatus}`);
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
+      for (const item of order.items) {
+        await tx.food.update({
+          where: { id: item.foodId },
+          data: { availableQuantity: { increment: item.quantity } },
+        });
+      }
+    }
+
+    return tx.order.update({
+      where: { id: orderId },
+      data: { status: nextStatus },
+      include: ORDER_INCLUDE,
+    });
+  });
+
+  return toPublicOrder(updated);
+}
+
+async function getCafeAnalytics(cafeId) {
+  const [orders, subDetails] = await Promise.all([
+    prisma.order.findMany({
+      where: { cafeId },
+      orderBy: [{ createdAt: 'desc' }],
+      include: ORDER_INCLUDE,
+    }),
+    subscriptionService.getSubscriptionDetails(cafeId),
+  ]);
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const validOrders = orders.filter(
+    (o) => o.status !== ORDER_STATUS.CANCELLED && o.status !== ORDER_STATUS.REJECTED
+  );
+  const todayOrders = validOrders.filter((o) => new Date(o.createdAt) >= todayStart);
+
+  const todaySales = round2(todayOrders.reduce((sum, o) => sum + Number(o.total), 0));
+  const totalSales = round2(validOrders.reduce((sum, o) => sum + Number(o.total), 0));
+
+  const statusCounts = {};
+  for (const st of Object.values(ORDER_STATUS)) {
+    statusCounts[st] = orders.filter((o) => o.status === st).length;
+  }
+
+  const planTier = subDetails.subscription.plan;
+  const analyticsEnabled = PLAN_CATALOG[planTier]?.analyticsEnabled ?? false;
+
+  if (!analyticsEnabled) {
+    return {
+      analyticsEnabled: false,
+      plan: planTier,
+      today: {
+        orderCount: todayOrders.length,
+        sales: todaySales,
+      },
+      summary: {
+        totalOrders: validOrders.length,
+        totalSales,
+        statusCounts,
+      },
+      usage: subDetails.usage,
+      topDishes: [],
+      dailyRevenue: [],
+    };
+  }
+
+  // Pro analytics: top-selling dishes + 7-day sales chart
+  const dishMap = new Map();
+  for (const order of validOrders) {
+    for (const item of order.items || []) {
+      const name = item.food?.name || 'Dish';
+      const entry = dishMap.get(item.foodId) || {
+        foodId: item.foodId,
+        name,
+        quantitySold: 0,
+        revenue: 0,
+      };
+      entry.quantitySold += item.quantity;
+      entry.revenue = round2(entry.revenue + Number(item.lineTotal));
+      dishMap.set(item.foodId, entry);
+    }
+  }
+  const topDishes = [...dishMap.values()]
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 6);
+
+  const dailyRevenue = [];
+  for (let i = 6; i >= 0; i--) {
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i + 1);
+    const dayOrders = validOrders.filter((o) => {
+      const d = new Date(o.createdAt);
+      return d >= dayStart && d < dayEnd;
+    });
+    dailyRevenue.push({
+      date: dayStart.toISOString().slice(0, 10),
+      label: dayStart.toLocaleDateString('en-US', { weekday: 'short' }),
+      orders: dayOrders.length,
+      sales: round2(dayOrders.reduce((s, o) => s + Number(o.total), 0)),
+    });
+  }
+
+  return {
+    analyticsEnabled: true,
+    plan: planTier,
+    today: {
+      orderCount: todayOrders.length,
+      sales: todaySales,
+    },
+    summary: {
+      totalOrders: validOrders.length,
+      totalSales,
+      averageOrderValue: validOrders.length ? round2(totalSales / validOrders.length) : 0,
+      statusCounts,
+    },
+    usage: subDetails.usage,
+    topDishes,
+    dailyRevenue,
+  };
+}
+
+module.exports = {
+  createOrder,
+  getMyOrders,
+  getOrderById,
+  cancelOrder,
+  listCafeOrders,
+  updateCafeOrderStatus,
+  getCafeAnalytics,
+  toPublicOrder,
+};

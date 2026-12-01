@@ -1,11 +1,11 @@
-// Matches the Prisma `Role` enum. Kept as a plain JS object too so
-// middleware/services can reference roles without importing the
-// generated Prisma client just for an enum.
-
 const ROLES = Object.freeze({
   CUSTOMER: 'CUSTOMER',
   CAFE_OWNER: 'CAFE_OWNER',
-  ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  // Alias kept for compatibility with any existing references
+  ADMIN: 'SUPER_ADMIN',
 });
 
-module.exports = { ROLES };
+const PUBLIC_SIGNUP_ROLES = [ROLES.CUSTOMER, ROLES.CAFE_OWNER];
+
+module.exports = { ROLES, PUBLIC_SIGNUP_ROLES };
