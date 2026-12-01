@@ -1,0 +1,277 @@
+// HomeCafe — Prisma schema
+// Provider: SQL Server
+// Phase 1: structure only. Fields will be refined as each phase is built,
+// but the shape below is intended to be the stable long-term model set.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  CAFE_OWNER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REJECTED
+}
+
+enum FulfillmentType {
+  DELIVERY
+  PICKUP
+}
+
+enum NotificationType {
+  ORDER_UPDATE
+  NEW_ORDER
+  REVIEW_RECEIVED
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// USER
+// A single account can hold the CUSTOMER role and later also own a Cafe
+// (becoming a café owner) without creating a second account. `role` tracks
+// the *primary* role for simple UI branching; actual permission checks for
+// café-management endpoints check `cafe` ownership, not just `role`.
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  avatarUrl    String?
+  role         Role     @default(CUSTOMER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cafe          Cafe?          @relation("CafeOwner")
+  orders        Order[]        @relation("CustomerOrders")
+  reviews       Review[]
+  favorites     Favorite[]
+  follows       Follow[]       @relation("FollowerUser")
+  notifications Notification[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// CAFE
+// ---------------------------------------------------------------------------
+
+model Cafe {
+  id              String   @id @default(uuid())
+  ownerId         String   @unique
+  name            String
+  description     String?  @db.NVarChar(2000)
+  profileImageUrl String?
+  bannerImageUrl  String?
+  locationText    String?
+  latitude        Float?
+  longitude       Float?
+  openingTime     String? // stored as "HH:mm", validated in service layer
+  closingTime     String?
+  supportsDelivery Boolean @default(false)
+  supportsPickup   Boolean @default(true)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  owner      User        @relation("CafeOwner", fields: [ownerId], references: [id])
+  categories Category[]
+  foods      Food[]
+  orders     Order[]
+  reviews    Review[]
+  favorites  Favorite[]
+  followers  Follow[]
+
+  @@map("cafes")
+}
+
+// ---------------------------------------------------------------------------
+// CATEGORY (per-café menu categories, e.g. "Appetizers", "Desserts")
+// ---------------------------------------------------------------------------
+
+model Category {
+  id        String   @id @default(uuid())
+  cafeId    String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  cafe  Cafe   @relation(fields: [cafeId], references: [id])
+  foods Food[]
+
+  @@unique([cafeId, name])
+  @@map("categories")
+}
+
+// ---------------------------------------------------------------------------
+// FOOD
+// `ingredients` is a simple comma/JSON text field for now. Keeping it on the
+// Food model (rather than a separate normalized Ingredient table) is a
+// deliberate Phase-1 simplification — see docs/ai-ingredient-feature.md for
+// how this will extend into the future AI "what can I cook" feature without
+// a schema rewrite.
+// ---------------------------------------------------------------------------
+
+model Food {
+  id              String   @id @default(uuid())
+  cafeId          String
+  categoryId      String?
+  name            String
+  description     String?  @db.NVarChar(2000)
+  imageUrl        String?
+  ingredients     String?  @db.NVarChar(1000) // comma-separated for Phase 1
+  price           Decimal  @db.Decimal(10, 2)
+  preparationTimeMinutes Int?
+  availableQuantity Int    @default(0)
+  isEnabled       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  cafe       Cafe        @relation(fields: [cafeId], references: [id])
+  category   Category?   @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  @@map("foods")
+}
+
+// ---------------------------------------------------------------------------
+// ORDER / ORDER ITEM
+// ---------------------------------------------------------------------------
+
+model Order {
+  id              String          @id @default(uuid())
+  customerId      String
+  cafeId          String
+  status          OrderStatus     @default(PENDING)
+  fulfillmentType FulfillmentType @default(PICKUP)
+  deliveryAddress String?
+  subtotal        Decimal         @db.Decimal(10, 2)
+  total           Decimal         @db.Decimal(10, 2)
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  customer User        @relation("CustomerOrders", fields: [customerId], references: [id])
+  cafe      Cafe        @relation(fields: [cafeId], references: [id])
+  items     OrderItem[]
+  review    Review?
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id @default(uuid())
+  orderId    String
+  foodId     String
+  quantity   Int
+  unitPrice  Decimal @db.Decimal(10, 2)
+  lineTotal  Decimal @db.Decimal(10, 2)
+
+  order Order @relation(fields: [orderId], references: [id])
+  food  Food  @relation(fields: [foodId], references: [id])
+
+  @@map("order_items")
+}
+
+// ---------------------------------------------------------------------------
+// REVIEW
+// One review per completed order — enforced by the unique constraint on
+// orderId plus a service-layer check that the order belongs to the reviewer
+// and is DELIVERED.
+// ---------------------------------------------------------------------------
+
+model Review {
+  id         String   @id @default(uuid())
+  customerId String
+  cafeId     String
+  foodId     String?
+  orderId    String   @unique
+  rating     Int // 1-5, validated in service layer
+  comment    String?  @db.NVarChar(1000)
+  createdAt  DateTime @default(now())
+
+  customer User  @relation(fields: [customerId], references: [id])
+  cafe     Cafe  @relation(fields: [cafeId], references: [id])
+  food     Food? @relation(fields: [foodId], references: [id])
+  order    Order @relation(fields: [orderId], references: [id])
+
+  @@map("reviews")
+}
+
+// ---------------------------------------------------------------------------
+// FAVORITE (customer saves a café)
+// ---------------------------------------------------------------------------
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  cafeId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+  cafe Cafe @relation(fields: [cafeId], references: [id])
+
+  @@unique([userId, cafeId])
+  @@map("favorites")
+}
+
+// ---------------------------------------------------------------------------
+// FOLLOW (customer follows a café/creator — distinct from Favorite, which is
+// a saved shortlist; Follow drives the "new post/dish from creators I follow"
+// feed and notification targeting)
+// ---------------------------------------------------------------------------
+
+model Follow {
+  id        String   @id @default(uuid())
+  followerId String
+  cafeId    String
+  createdAt DateTime @default(now())
+
+  follower User @relation("FollowerUser", fields: [followerId], references: [id])
+  cafe     Cafe @relation(fields: [cafeId], references: [id])
+
+  @@unique([followerId, cafeId])
+  @@map("follows")
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICATION
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
