@@ -4,6 +4,7 @@ const discoveryController = require('../controllers/discovery.controller');
 const orderController = require('../controllers/order.controller');
 const subscriptionController = require('../controllers/subscription.controller');
 const promotionController = require('../controllers/promotion.controller');
+const reviewController = require('../controllers/review.controller');
 const categoryRoutes = require('./category.routes');
 const foodRoutes = require('./food.routes');
 const authenticate = require('../middleware/authenticate');
@@ -16,7 +17,13 @@ const {
   updateCafeSchema,
   cafeIdParamSchema,
   setActiveSchema,
+  setPopupNoteSchema,
+  updateCafeSceneSchema,
 } = require('../validators/cafe.validator');
+const {
+  listCafeReviewsSchema,
+  createCafeReviewSchema,
+} = require('../validators/review.validator');
 const {
   listCafesSchema,
   cafeProfileSchema,
@@ -71,6 +78,24 @@ router.patch(
   requireUnsuspendedCafe,
   validate(setActiveSchema),
   cafeController.setActiveState
+);
+
+router.patch(
+  '/:cafeId/popup-note',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(setPopupNoteSchema),
+  cafeController.setPopupNote
+);
+
+router.patch(
+  '/:cafeId/scene',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(updateCafeSceneSchema),
+  cafeController.updateCafeScene
 );
 
 // --- Owner Order Rail & Analytics ---
@@ -155,6 +180,22 @@ router.delete(
 // --- Nested menu routes ---
 router.use('/:cafeId/categories', categoryRoutes);
 router.use('/:cafeId/foods', foodRoutes);
+
+// --- Kitchen & Dish Reviews ---
+router.get(
+  '/:cafeId/reviews/manage',
+  authenticate,
+  requireCafeOwnership,
+  validate(cafeIdParamSchema),
+  reviewController.listOwnerCafeReviews
+);
+router.get('/:cafeId/reviews', validate(listCafeReviewsSchema), reviewController.listCafeReviews);
+router.post(
+  '/:cafeId/reviews',
+  authenticate,
+  validate(createCafeReviewSchema),
+  reviewController.createCafeReview
+);
 
 // --- Public single-café routes ---
 router.get('/:cafeId/profile', validate(cafeProfileSchema), discoveryController.getCafeProfile);

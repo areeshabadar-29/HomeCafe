@@ -24,8 +24,54 @@ function normalizeIngredients(raw) {
   return parsed.length ? [...new Set(parsed)].join(', ') : null;
 }
 
+function parseCustomizationConfig(rawConfig) {
+  const empty = { spiceLevels: [], extras: [], removals: [] };
+  if (!rawConfig) return empty;
+  let parsed = rawConfig;
+  if (typeof rawConfig === 'string') {
+    try {
+      parsed = JSON.parse(rawConfig);
+    } catch {
+      return empty;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return empty;
+  return {
+    spiceLevels: Array.isArray(parsed.spiceLevels)
+      ? parsed.spiceLevels.map((s) => String(s).trim()).filter(Boolean)
+      : [],
+    extras: Array.isArray(parsed.extras)
+      ? parsed.extras
+          .filter((ex) => ex && ex.label)
+          .map((ex, idx) => ({
+            id: String(ex.id || `extra-${idx}`),
+            label: String(ex.label).trim(),
+            priceDelta: Math.max(0, Math.round(Number(ex.priceDelta || 0) * 100) / 100),
+          }))
+      : [],
+    removals: Array.isArray(parsed.removals)
+      ? parsed.removals.map((r) => String(r).trim()).filter(Boolean)
+      : [],
+  };
+}
+
+function serializeCustomizationConfig(input) {
+  if (input === undefined) return undefined;
+  if (input === null || input === '') return null;
+  const parsed = parseCustomizationConfig(input);
+  const hasAny =
+    parsed.spiceLevels.length > 0 || parsed.extras.length > 0 || parsed.removals.length > 0;
+  return hasAny ? JSON.stringify(parsed) : null;
+}
+
 function toPublicFood(food) {
   if (!food) return null;
+  const availableQty = Number(food.availableQuantity ?? 0);
+  const dailyCapacity =
+    food.dailyCapacity != null
+      ? Math.max(Number(food.dailyCapacity), availableQty)
+      : Math.max(availableQty, 12);
+  const customizationOptions = parseCustomizationConfig(food.customizationConfig);
   return {
     id: food.id,
     cafeId: food.cafeId,
@@ -41,10 +87,12 @@ function toPublicFood(food) {
     // doesn't have to special-case money fields.
     price: food.price != null ? Number(food.price) : null,
     preparationTimeMinutes: food.preparationTimeMinutes,
-    availableQuantity: food.availableQuantity,
+    availableQuantity: availableQty,
+    dailyCapacity,
+    customizationOptions,
     isEnabled: food.isEnabled,
-    // Convenience flag — the same rule the ordering flow enforces in Phase 6.
-    isOrderable: food.isEnabled && food.availableQuantity > 0,
+    // Convenience flag — the same rule the ordering flow enforces.
+    isOrderable: food.isEnabled && availableQty > 0,
     createdAt: food.createdAt,
   };
 }
@@ -76,6 +124,7 @@ async function getFoodById(foodId, { publicOnly = false } = {}) {
         select: {
           id: true,
           name: true,
+          slug: true,
           profileImageUrl: true,
           isActive: true,
           supportsDelivery: true,
@@ -93,8 +142,19 @@ async function getFoodById(foodId, { publicOnly = false } = {}) {
     throw ApiError.notFound('Food item not found');
   }
 
+  const foodReviews = await prisma.review.findMany({ where: { foodId } });
+  const reviewCount = foodReviews.length;
+  const avgRating = reviewCount
+    ? Math.round((foodReviews.reduce((s, r) => s + Number(r.rating), 0) / reviewCount) * 10) / 10
+    : null;
+
   // The detail page needs to link back to the café it came from.
-  return { ...toPublicFood(food), cafe: food.cafe };
+  return {
+    ...toPublicFood(food),
+    avgRating,
+    reviewCount,
+    cafe: food.cafe,
+  };
 }
 
 /** Confirms a category (if given) belongs to the same café before linking. */
@@ -109,11 +169,18 @@ async function assertCategoryBelongsToCafe(cafeId, categoryId) {
 async function createFood(cafeId, data) {
   await assertCategoryBelongsToCafe(cafeId, data.categoryId);
 
+  const qty = Number(data.availableQuantity ?? 0);
+  const dailyCapacity =
+    data.dailyCapacity !== undefined ? Math.max(Number(data.dailyCapacity), qty) : qty;
+  const serializedCustom = serializeCustomizationConfig(data.customizationConfig);
+
   const food = await prisma.food.create({
     data: {
       ...data,
       // cafeId always comes from the authenticated route, never the body.
       cafeId,
+      dailyCapacity,
+      ...(serializedCustom !== undefined ? { customizationConfig: serializedCustom } : {}),
       ingredients: normalizeIngredients(data.ingredients),
     },
     include: { category: { select: { name: true } } },
@@ -132,16 +199,30 @@ async function getOwnedFood(cafeId, foodId) {
 }
 
 async function updateFood(cafeId, foodId, data) {
-  await getOwnedFood(cafeId, foodId);
+  const existing = await getOwnedFood(cafeId, foodId);
 
   if (data.categoryId !== undefined) {
     await assertCategoryBelongsToCafe(cafeId, data.categoryId);
   }
 
+  const serializedCustom = serializeCustomizationConfig(data.customizationConfig);
+  const nextQty =
+    data.availableQuantity !== undefined
+      ? Number(data.availableQuantity)
+      : Number(existing.availableQuantity ?? 0);
+  const nextCap =
+    data.dailyCapacity !== undefined
+      ? Math.max(Number(data.dailyCapacity), nextQty)
+      : data.availableQuantity !== undefined && nextQty > (existing.dailyCapacity || 0)
+        ? nextQty
+        : undefined;
+
   const food = await prisma.food.update({
     where: { id: foodId },
     data: {
       ...data,
+      ...(nextCap !== undefined ? { dailyCapacity: nextCap } : {}),
+      ...(serializedCustom !== undefined ? { customizationConfig: serializedCustom } : {}),
       ...(data.ingredients !== undefined
         ? { ingredients: normalizeIngredients(data.ingredients) }
         : {}),
@@ -167,13 +248,40 @@ async function setEnabledState(cafeId, foodId, isEnabled) {
  * own operation because owners do this far more often than a full edit.
  */
 async function setAvailableQuantity(cafeId, foodId, availableQuantity) {
-  await getOwnedFood(cafeId, foodId);
+  const existing = await getOwnedFood(cafeId, foodId);
+  const nextCap = Math.max(Number(existing.dailyCapacity || 0), availableQuantity);
   const food = await prisma.food.update({
     where: { id: foodId },
-    data: { availableQuantity },
+    data: { availableQuantity, dailyCapacity: nextCap },
     include: { category: { select: { name: true } } },
   });
   return toPublicFood(food);
+}
+
+/**
+ * Kitchen start-of-day tool: restores availableQuantity back to each dish's
+ * configured dailyCapacity (where dailyCapacity > 0).
+ */
+async function resetDailyStock(cafeId) {
+  const foods = await prisma.food.findMany({ where: { cafeId } });
+  const updates = foods
+    .filter(
+      (f) =>
+        Number(f.dailyCapacity ?? 0) > 0 &&
+        Number(f.availableQuantity ?? 0) !== Number(f.dailyCapacity)
+    )
+    .map((f) =>
+      prisma.food.update({
+        where: { id: f.id },
+        data: { availableQuantity: Number(f.dailyCapacity) },
+      })
+    );
+
+  if (updates.length > 0) {
+    await prisma.$transaction(updates);
+  }
+
+  return listFoodsForCafe(cafeId, { publicOnly: false });
 }
 
 /**
@@ -205,9 +313,11 @@ module.exports = {
   updateFood,
   setEnabledState,
   setAvailableQuantity,
+  resetDailyStock,
   deleteFood,
   getOwnedFood,
   parseIngredients,
   normalizeIngredients,
+  parseCustomizationConfig,
   toPublicFood,
 };

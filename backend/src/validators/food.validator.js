@@ -34,6 +34,8 @@ const foodFields = {
   price,
   preparationTimeMinutes: z.coerce.number().int().min(0).max(1440).optional(),
   availableQuantity: z.coerce.number().int().min(0).max(100000).optional(),
+  dailyCapacity: z.coerce.number().int().min(0).max(100000).optional(),
+  customizationConfig: z.union([z.string().max(3000), z.record(z.any())]).nullable().optional(),
   isEnabled: booleanish.optional(),
 };
 

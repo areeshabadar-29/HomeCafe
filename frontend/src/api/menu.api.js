@@ -60,6 +60,11 @@ async function setFoodQuantity(cafeId, foodId, availableQuantity) {
   return data.data.food;
 }
 
+async function resetDailyStock(cafeId) {
+  const { data } = await client.post(`/cafes/${cafeId}/foods/reset-stock`);
+  return data.data.foods;
+}
+
 async function deleteFood(cafeId, foodId) {
   const { data } = await client.delete(`/cafes/${cafeId}/foods/${foodId}`);
   return data.data; // { deleted, food }
@@ -86,6 +91,7 @@ export default {
   updateFood,
   setFoodEnabled,
   setFoodQuantity,
+  resetDailyStock,
   deleteFood,
   listPublicFoods,
   getFoodById,

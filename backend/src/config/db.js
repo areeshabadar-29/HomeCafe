@@ -73,6 +73,23 @@ function createMockPrisma() {
           'Freshly cooked homestyle chicken biryani, paneer curries, and cardamom kheer made in small daily batches.',
         cuisineTags: 'Biryani, Pakistani, Desserts',
         awningColor: '#C84B31',
+        popupNote: "Only 8 Biryani plates left for today's lunch batch — hurry up!",
+        popupNoteUpdatedAt: now,
+        sceneConfig: JSON.stringify({
+          enabled: true,
+          theme: 'PARISIAN_AWNING',
+          skyMood: 'GOLDEN_HOUR',
+          signSubtitle: 'Biryani & Homestyle Karahi',
+          decorations: [
+            { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+            { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+            { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1 },
+            { id: 'dec-4', type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: 'FRESH BIRYANI' },
+            { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1 },
+            { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, label: 'HOT & FRESH' },
+            { id: 'dec-7', type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1 },
+          ],
+        }),
         profileImageUrl: null,
         bannerImageUrl: '/assets/images/cafe_kitchen_banner_1796123131707.jpg',
         locationText: 'Gulberg III, Lahore',
@@ -80,6 +97,7 @@ function createMockPrisma() {
         longitude: 74.3441,
         openingTime: '11:00',
         closingTime: '23:00',
+        cutoffTime: '22:30',
         supportsDelivery: true,
         supportsPickup: true,
         status: 'APPROVED',
@@ -96,6 +114,9 @@ function createMockPrisma() {
           'Small-batch sourdough loaves, braided cardamom morning buns, and savory tarts baked every morning.',
         cuisineTags: 'Bakery, Breakfast, Desserts',
         awningColor: '#1B4D3E',
+        popupNote: null,
+        popupNoteUpdatedAt: null,
+        sceneConfig: null,
         profileImageUrl: null,
         bannerImageUrl: '/assets/images/dish_cardamom_bun_1796123130475.jpg',
         locationText: 'Model Town, Lahore',
@@ -103,6 +124,7 @@ function createMockPrisma() {
         longitude: 74.3257,
         openingTime: '08:00',
         closingTime: '21:00',
+        cutoffTime: '20:30',
         supportsDelivery: true,
         supportsPickup: true,
         status: 'APPROVED',
@@ -119,6 +141,9 @@ function createMockPrisma() {
           'Traditional tiffin lunches, daal chawal, and weekend haleem cooked from heirloom family recipes.',
         cuisineTags: 'Pakistani, Curry, Tiffin',
         awningColor: '#E5A93C',
+        popupNote: null,
+        popupNoteUpdatedAt: null,
+        sceneConfig: null,
         profileImageUrl: null,
         bannerImageUrl: '/assets/images/dish_paneer_tikka_1796123128829.jpg',
         locationText: 'DHA Phase 5, Lahore',
@@ -126,6 +151,7 @@ function createMockPrisma() {
         longitude: 74.4071,
         openingTime: '12:00',
         closingTime: '22:00',
+        cutoffTime: '21:00',
         supportsDelivery: false,
         supportsPickup: true,
         status: 'PENDING',
@@ -152,6 +178,15 @@ function createMockPrisma() {
         price: 450,
         preparationTimeMinutes: 25,
         availableQuantity: 8,
+        dailyCapacity: 15,
+        customizationConfig: JSON.stringify({
+          spiceLevels: ['Mild', 'Medium', 'Spicy'],
+          extras: [
+            { id: 'extra-raita', label: 'Mint Raita', priceDelta: 60 },
+            { id: 'extra-shami', label: 'Shami Kabab', priceDelta: 120 },
+          ],
+          removals: ['No fried onions', 'No cilantro'],
+        }),
         isEnabled: true,
         createdAt: now,
         updatedAt: now,
@@ -167,6 +202,15 @@ function createMockPrisma() {
         price: 520,
         preparationTimeMinutes: 25,
         availableQuantity: 6,
+        dailyCapacity: 12,
+        customizationConfig: JSON.stringify({
+          spiceLevels: ['Mild', 'Medium', 'Spicy'],
+          extras: [
+            { id: 'extra-naan', label: 'Extra Garlic Naan', priceDelta: 80 },
+            { id: 'extra-paneer', label: 'Extra Paneer', priceDelta: 140 },
+          ],
+          removals: ['No cream drizzle', 'No cashews'],
+        }),
         isEnabled: true,
         createdAt: now,
         updatedAt: now,
@@ -182,6 +226,14 @@ function createMockPrisma() {
         price: 180,
         preparationTimeMinutes: 10,
         availableQuantity: 12,
+        dailyCapacity: 16,
+        customizationConfig: JSON.stringify({
+          spiceLevels: [],
+          extras: [
+            { id: 'extra-nuts', label: 'Extra Roasted Pistachios', priceDelta: 50 },
+          ],
+          removals: ['No rose petals', 'Low sugar'],
+        }),
         isEnabled: true,
         createdAt: now,
         updatedAt: now,
@@ -197,6 +249,14 @@ function createMockPrisma() {
         price: 290,
         preparationTimeMinutes: 15,
         availableQuantity: 10,
+        dailyCapacity: 16,
+        customizationConfig: JSON.stringify({
+          spiceLevels: [],
+          extras: [
+            { id: 'extra-butter', label: 'Whipped Honey Butter', priceDelta: 45 },
+          ],
+          removals: ['No pearl sugar'],
+        }),
         isEnabled: true,
         createdAt: now,
         updatedAt: now,
@@ -212,6 +272,14 @@ function createMockPrisma() {
         price: 280,
         preparationTimeMinutes: 20,
         availableQuantity: 10,
+        dailyCapacity: 12,
+        customizationConfig: JSON.stringify({
+          spiceLevels: ['Mild', 'Medium', 'Spicy'],
+          extras: [
+            { id: 'extra-achar', label: 'Homemade Mango Achar', priceDelta: 40 },
+          ],
+          removals: ['No ghee tadka'],
+        }),
         isEnabled: true,
         createdAt: now,
         updatedAt: now,
@@ -226,6 +294,8 @@ function createMockPrisma() {
         status: 'DELIVERED',
         fulfillmentType: 'PICKUP',
         deliveryAddress: null,
+        deliverySlot: '13:00 – 13:30',
+        scheduledDate: now.toISOString().slice(0, 10),
         subtotal: 900,
         discountAmount: 0,
         total: 900,
@@ -242,6 +312,8 @@ function createMockPrisma() {
         status: 'COOKING',
         fulfillmentType: 'DELIVERY',
         deliveryAddress: 'Street 14, Gulberg II, Lahore',
+        deliverySlot: 'ASAP (30–40 min)',
+        scheduledDate: now.toISOString().slice(0, 10),
         subtotal: 630,
         discountAmount: 0,
         total: 630,
@@ -259,6 +331,7 @@ function createMockPrisma() {
         quantity: 2,
         unitPrice: 450,
         lineTotal: 900,
+        customizations: JSON.stringify({ spiceLevel: 'Medium', extras: [], removals: [] }),
       },
       {
         id: '66666666-6666-4666-8666-666666666602',
@@ -267,6 +340,7 @@ function createMockPrisma() {
         quantity: 1,
         unitPrice: 450,
         lineTotal: 450,
+        customizations: JSON.stringify({ spiceLevel: 'Mild', extras: [], removals: [] }),
       },
       {
         id: '66666666-6666-4666-8666-666666666603',
@@ -275,6 +349,7 @@ function createMockPrisma() {
         quantity: 1,
         unitPrice: 180,
         lineTotal: 180,
+        customizations: null,
       },
     ],
     subscriptions: [
@@ -340,7 +415,71 @@ function createMockPrisma() {
         updatedAt: now,
       },
     ],
-    reviews: [],
+    reviews: [
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01',
+        customerId: '11111111-1111-4111-8111-111111111104',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        foodId: '44444444-4444-4444-8444-444444444401',
+        orderId: '55555555-5555-4555-8555-555555555501',
+        rating: 5,
+        servingRating: 5,
+        tags: JSON.stringify(['Tasty', 'Good portion']),
+        comment:
+          'Authentic saffron biryani, generous portion, and neat spill-proof tiffin serving.',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 90),
+        updatedAt: new Date(now.getTime() - 1000 * 60 * 90),
+      },
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02',
+        customerId: '11111111-1111-4111-8111-111111111104',
+        cafeId: '22222222-2222-4222-8222-222222222201',
+        foodId: '44444444-4444-4444-8444-444444444403',
+        orderId: null,
+        rating: 5,
+        servingRating: 5,
+        tags: JSON.stringify(['Tasty']),
+        comment: 'Pistachio kheer arrived chilled and creamy with lots of roasted nuts.',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 45),
+        updatedAt: new Date(now.getTime() - 1000 * 60 * 45),
+      },
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa03',
+        customerId: '11111111-1111-4111-8111-111111111104',
+        cafeId: '22222222-2222-4222-8222-222222222202',
+        foodId: '44444444-4444-4444-8444-444444444404',
+        orderId: null,
+        rating: 4,
+        servingRating: 4,
+        tags: JSON.stringify(['On time']),
+        comment: 'Warm cardamom bun was flaky and aromatic, pickup was quick and polite.',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 30),
+        updatedAt: new Date(now.getTime() - 1000 * 60 * 30),
+      },
+    ],
+    appFeedback: [
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01',
+        userId: '11111111-1111-4111-8111-111111111104',
+        userRole: 'CUSTOMER',
+        category: 'PRAISE',
+        rating: 5,
+        message: 'Love seeing the live simmering pot tracker and neighborhood home cooks!',
+        status: 'REVIEWED',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 180),
+      },
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02',
+        userId: '11111111-1111-4111-8111-111111111101',
+        userRole: 'CAFE_OWNER',
+        category: 'FEATURE_REQUEST',
+        rating: 5,
+        message:
+          'Would love a fast way to rotate dishes daily (e.g. Biryani today, Chowmein or Chicken Karahi tomorrow).',
+        status: 'PLANNED',
+        createdAt: new Date(now.getTime() - 1000 * 60 * 120),
+      },
+    ],
   };
 
   function pick(obj, select) {
@@ -523,6 +662,37 @@ function createMockPrisma() {
     return out;
   }
 
+  function hydrateReview(review, include) {
+    if (!review) return null;
+    if (!include) return { ...review };
+    const out = { ...review };
+    if (include.customer) {
+      const customer = store.users.find((u) => u.id === review.customerId) || null;
+      out.customer =
+        customer && include.customer.select ? pick(customer, include.customer.select) : customer;
+    }
+    if (include.food) {
+      const food = store.foods.find((f) => f.id === review.foodId) || null;
+      out.food = food && include.food.select ? pick(food, include.food.select) : food;
+    }
+    if (include.cafe) {
+      const cafe = store.cafes.find((c) => c.id === review.cafeId) || null;
+      out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+    }
+    return out;
+  }
+
+  function hydrateAppFeedback(entry, include) {
+    if (!entry) return null;
+    if (!include) return { ...entry };
+    const out = { ...entry };
+    if (include.user) {
+      const user = store.users.find((u) => u.id === entry.userId) || null;
+      out.user = user && include.user.select ? pick(user, include.user.select) : user;
+    }
+    return out;
+  }
+
   function hydrateOrder(order, include) {
     if (!order) return null;
     if (!include) return { ...order };
@@ -549,6 +719,11 @@ function createMockPrisma() {
         }
         return itemOut;
       });
+    }
+    if (include.reviews) {
+      let revs = store.reviews.filter((r) => r.orderId === order.id);
+      if (include.reviews.orderBy) revs = sortItems(revs, include.reviews.orderBy);
+      out.reviews = revs.map((r) => ({ ...r }));
     }
     return out;
   }
@@ -618,6 +793,8 @@ function createMockPrisma() {
           description: data.description ?? null,
           cuisineTags: data.cuisineTags ?? null,
           awningColor: data.awningColor || '#C84B31',
+          popupNote: data.popupNote ?? null,
+          popupNoteUpdatedAt: data.popupNoteUpdatedAt ?? null,
           profileImageUrl: data.profileImageUrl ?? null,
           bannerImageUrl: data.bannerImageUrl ?? null,
           locationText: data.locationText ?? null,
@@ -625,6 +802,7 @@ function createMockPrisma() {
           longitude: data.longitude ?? null,
           openingTime: data.openingTime ?? null,
           closingTime: data.closingTime ?? null,
+          cutoffTime: data.cutoffTime ?? null,
           supportsDelivery: data.supportsDelivery ?? false,
           supportsPickup: data.supportsPickup ?? true,
           status: data.status || 'APPROVED',
@@ -709,6 +887,8 @@ function createMockPrisma() {
           price: Number(data.price),
           preparationTimeMinutes: data.preparationTimeMinutes ?? null,
           availableQuantity: data.availableQuantity ?? 0,
+          dailyCapacity: data.dailyCapacity ?? data.availableQuantity ?? 0,
+          customizationConfig: data.customizationConfig ?? null,
           isEnabled: data.isEnabled ?? true,
           createdAt: ts,
           updatedAt: ts,
@@ -763,6 +943,10 @@ function createMockPrisma() {
         const found = store.orders.find((o) => matchWhere(o, where, 'order'));
         return hydrateOrder(found, include);
       },
+      findFirst: async ({ where, include } = {}) => {
+        const found = store.orders.find((o) => matchWhere(o, where, 'order'));
+        return hydrateOrder(found, include);
+      },
       findMany: async ({ where, orderBy, include } = {}) => {
         let list = store.orders.filter((o) => matchWhere(o, where, 'order'));
         list = sortItems(list, orderBy);
@@ -782,6 +966,8 @@ function createMockPrisma() {
           status: data.status || 'PLACED',
           fulfillmentType: data.fulfillmentType || 'PICKUP',
           deliveryAddress: data.deliveryAddress ?? null,
+          deliverySlot: data.deliverySlot ?? null,
+          scheduledDate: data.scheduledDate ?? null,
           subtotal: Number(data.subtotal),
           discountAmount: Number(data.discountAmount ?? 0),
           total: Number(data.total),
@@ -800,6 +986,7 @@ function createMockPrisma() {
               quantity: item.quantity,
               unitPrice: Number(item.unitPrice),
               lineTotal: Number(item.lineTotal),
+              customizations: item.customizations ?? null,
             });
           }
         }
@@ -927,6 +1114,88 @@ function createMockPrisma() {
         if (idx === -1) throw new Error('Promotion not found');
         const [removed] = store.promotions.splice(idx, 1);
         return removed;
+      },
+    },
+
+    review: {
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.reviews.filter((r) => matchWhere(r, where, 'review'));
+        list = sortItems(list, orderBy);
+        return list.map((r) => hydrateReview(r, include));
+      },
+      findFirst: async ({ where, include } = {}) => {
+        const found = store.reviews.find((r) => matchWhere(r, where, 'review'));
+        return hydrateReview(found, include);
+      },
+      findUnique: async ({ where, include }) => {
+        const found = store.reviews.find((r) => matchWhere(r, where, 'review'));
+        return hydrateReview(found, include);
+      },
+      count: async ({ where } = {}) =>
+        store.reviews.filter((r) => matchWhere(r, where, 'review')).length,
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const rev = {
+          id: crypto.randomUUID(),
+          customerId: data.customerId,
+          cafeId: data.cafeId,
+          foodId: data.foodId ?? null,
+          orderId: data.orderId ?? null,
+          rating: Number(data.rating),
+          servingRating: data.servingRating != null ? Number(data.servingRating) : null,
+          tags: data.tags ?? null,
+          comment: data.comment ?? null,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.reviews.push(rev);
+        return hydrateReview(rev, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.reviews.findIndex((r) => matchWhere(r, where, 'review'));
+        if (idx === -1) throw new Error('Review not found');
+        store.reviews[idx] = { ...store.reviews[idx], ...data, updatedAt: new Date() };
+        return hydrateReview(store.reviews[idx], include);
+      },
+      delete: async ({ where }) => {
+        const idx = store.reviews.findIndex((r) => matchWhere(r, where, 'review'));
+        if (idx === -1) throw new Error('Review not found');
+        const [removed] = store.reviews.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    appFeedback: {
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.appFeedback.filter((f) => matchWhere(f, where, 'appFeedback'));
+        list = sortItems(list, orderBy);
+        return list.map((f) => hydrateAppFeedback(f, include));
+      },
+      findUnique: async ({ where, include }) => {
+        const found = store.appFeedback.find((f) => matchWhere(f, where, 'appFeedback'));
+        return hydrateAppFeedback(found, include);
+      },
+      count: async ({ where } = {}) =>
+        store.appFeedback.filter((f) => matchWhere(f, where, 'appFeedback')).length,
+      create: async ({ data, include }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          userRole: data.userRole || 'CUSTOMER',
+          category: data.category || 'SUGGESTION',
+          rating: Number(data.rating ?? 5),
+          message: data.message,
+          status: data.status || 'NEW',
+          createdAt: new Date(),
+        };
+        store.appFeedback.push(entry);
+        return hydrateAppFeedback(entry, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.appFeedback.findIndex((f) => matchWhere(f, where, 'appFeedback'));
+        if (idx === -1) throw new Error('AppFeedback not found');
+        store.appFeedback[idx] = { ...store.appFeedback[idx], ...data };
+        return hydrateAppFeedback(store.appFeedback[idx], include);
       },
     },
 

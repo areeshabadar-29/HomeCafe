@@ -29,6 +29,15 @@ router.get(
 );
 
 router.post(
+  '/reset-stock',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(listFoodsSchema),
+  foodController.resetDailyStock
+);
+
+router.post(
   '/',
   authenticate,
   requireCafeOwnership,

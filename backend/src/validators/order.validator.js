@@ -1,10 +1,23 @@
 const { z } = require('zod');
 const { ORDER_STATUS } = require('../constants/orderStatus');
 
+const itemCustomizationsSchema = z
+  .object({
+    spiceLevel: z.string().trim().max(40).optional(),
+    extras: z.array(z.string().trim().max(80)).max(12).optional(),
+    removals: z.array(z.string().trim().max(80)).max(12).optional(),
+  })
+  .optional();
+
 const orderItemSchema = z.object({
   foodId: z.string().uuid('Invalid food id'),
   quantity: z.coerce.number().int().min(1, 'Quantity must be at least 1').max(100),
+  customizations: itemCustomizationsSchema,
 });
+
+const dateString = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Scheduled date must be in YYYY-MM-DD format');
 
 const createOrderSchema = z.object({
   body: z
@@ -15,6 +28,8 @@ const createOrderSchema = z.object({
         errorMap: () => ({ message: 'Fulfillment type must be DELIVERY or PICKUP' }),
       }),
       deliveryAddress: z.string().trim().max(500).optional(),
+      deliverySlot: z.string().trim().max(120).optional(),
+      scheduledDate: dateString.optional(),
       notes: z.string().trim().max(500).optional(),
       promoCode: z.string().trim().max(40).optional(),
     })

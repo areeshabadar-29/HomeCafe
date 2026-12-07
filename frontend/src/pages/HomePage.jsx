@@ -7,6 +7,7 @@ import useAuth from '../hooks/useAuth';
 import useCafe from '../hooks/useCafe';
 import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
+import AppFeedbackBox from '../components/common/AppFeedbackBox.jsx';
 
 const CUISINE_CARDS = [
   {
@@ -80,6 +81,8 @@ function HomePage() {
     loadCafes();
   }, [loadCafes]);
 
+  const bestChefKitchen = cafes.find((c) => c.isBestChefOfMonth);
+
   return (
     <div className="container storefront">
       <LocationBar />
@@ -89,8 +92,8 @@ function HomePage() {
           <p className="hero-banner__eyebrow">Neighborhood home kitchens</p>
           <h1>Homemade meals from kitchens near you</h1>
           <p className="hero-banner__sub">
-            Discover independent cooks in your neighborhood, browse today&apos;s fresh menu, or
-            launch your own kitchen storefront in minutes.
+            Discover independent cooks in your neighborhood, browse today&apos;s rotating specials,
+            or launch your own kitchen storefront in minutes.
           </p>
           <div className="hero-banner__actions">
             <Link to="/browse" className="btn-primary">
@@ -114,6 +117,37 @@ function HomePage() {
           />
         </div>
       </section>
+
+      {bestChefKitchen && (
+        <section className="best-chef-spotlight" aria-label="Best Chef of the Month">
+          <div className="best-chef-spotlight__left">
+            <span className="best-chef-pill">
+              <span aria-hidden="true">★</span> Best Chef of the Month
+            </span>
+            <h2>
+              {bestChefKitchen.name}{' '}
+              <span className="cafe-card__meta">
+                · cooked by {bestChefKitchen.owner?.name || 'Home chef'}
+              </span>
+            </h2>
+            <p className="cafe-card__meta tabular-nums">
+              Top-rated by customers: ★ {bestChefKitchen.avgRating} overall · ★{' '}
+              {bestChefKitchen.avgServingRating} serving ({bestChefKitchen.reviewCount}{' '}
+              {bestChefKitchen.reviewCount === 1 ? 'review' : 'reviews'})
+            </p>
+          </div>
+          <Link
+            to={
+              bestChefKitchen.slug
+                ? `/cafe/${bestChefKitchen.slug}`
+                : `/cafes/${bestChefKitchen.id}`
+            }
+            className="btn-forest"
+          >
+            Open menu →
+          </Link>
+        </section>
+      )}
 
       <section className="discovery-controls" aria-label="Search and filter kitchens">
         <div className="fulfillment-tabs" role="tablist" aria-label="Fulfillment type">
@@ -203,7 +237,7 @@ function HomePage() {
                   : 'All home kitchens'}
             </h2>
             <p className="cafe-card__meta">
-              Click any kitchen to open its menu and order directly.
+              Click any kitchen to view its daily menu, owner notice, and reviews.
             </p>
           </div>
           <Link to="/browse" className="text-link">
@@ -238,6 +272,10 @@ function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      <section style={{ marginTop: '2.75rem' }}>
+        <AppFeedbackBox maxVisible={4} compact />
       </section>
     </div>
   );

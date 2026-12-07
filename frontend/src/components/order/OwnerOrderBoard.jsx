@@ -1,0 +1,378 @@
+import { useState } from 'react';
+import { formatCurrency } from '../../utils/format';
+import { formatCustomizationSummary, getLocalDateKey } from '../../utils/storefront';
+
+function formatClock(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function formatOrderSchedule(order, todayKey) {
+  const parts = [];
+  parts.push(order.fulfillmentType === 'DELIVERY' ? 'Delivery' : 'Pickup');
+  if (order.scheduledDate) {
+    parts.push(order.scheduledDate === todayKey ? 'Today' : order.scheduledDate);
+  }
+  if (order.deliverySlot) {
+    parts.push(order.deliverySlot);
+  }
+  return parts.join(' · ');
+}
+
+function canDropToColumn(orderStatus, columnKey) {
+  if (columnKey === 'cooking') {
+    return orderStatus === 'PLACED' || orderStatus === 'ACCEPTED';
+  }
+  if (columnKey === 'ready') {
+    return orderStatus === 'PLACED' || orderStatus === 'ACCEPTED' || orderStatus === 'COOKING';
+  }
+  if (columnKey === 'delivered') {
+    return orderStatus === 'READY';
+  }
+  return false;
+}
+
+const COLUMN_TARGET_STATUS = {
+  cooking: 'COOKING',
+  ready: 'READY',
+  delivered: 'DELIVERED',
+};
+
+function OwnerOrderBoard({
+  cafe,
+  orders,
+  analytics,
+  planName,
+  busyId,
+  onTransitionOrder,
+  onRefresh,
+  onOpenSubscription,
+  onTogglePauseOrders,
+  togglingPause,
+  soundEnabled,
+  onToggleSound,
+  onTestSound,
+  flashActive,
+  newOrderBanner,
+  onDismissNewOrderBanner,
+  newlyArrivedIds,
+}) {
+  const [dragOrderId, setDragOrderId] = useState(null);
+  const [dragOrderStatus, setDragOrderStatus] = useState(null);
+  const [hoverCol, setHoverCol] = useState(null);
+  const [dragHint, setDragHint] = useState('');
+
+  const todayKey = getLocalDateKey();
+
+  const newOrders = orders.filter((o) => o.status === 'PLACED' || o.status === 'ACCEPTED');
+  const cookingOrders = orders.filter((o) => o.status === 'COOKING');
+  const readyOrders = orders.filter((o) => o.status === 'READY');
+  const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
+  const closedOrders = orders.filter(
+    (o) => o.status === 'REJECTED' || o.status === 'CANCELLED'
+  );
+
+  function handleDragStart(e, order) {
+    setDragHint('');
+    setDragOrderId(order.id);
+    setDragOrderStatus(order.status);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', order.id);
+    }
+  }
+
+  function handleDragEnd() {
+    setDragOrderId(null);
+    setDragOrderStatus(null);
+    setHoverCol(null);
+  }
+
+  function handleDragOver(e, columnKey) {
+    e.preventDefault();
+    if (hoverCol !== columnKey) {
+      setHoverCol(columnKey);
+    }
+  }
+
+  function handleDragLeave(e, columnKey) {
+    if (!e.currentTarget.contains(e.relatedTarget) && hoverCol === columnKey) {
+      setHoverCol(null);
+    }
+  }
+
+  async function handleDrop(e, columnKey) {
+    e.preventDefault();
+    setHoverCol(null);
+    const droppedId = e.dataTransfer?.getData('text/plain') || dragOrderId;
+    setDragOrderId(null);
+    setDragOrderStatus(null);
+
+    if (!droppedId) return;
+    const order = orders.find((o) => o.id === droppedId);
+    if (!order) return;
+
+    const targetStatus = COLUMN_TARGET_STATUS[columnKey];
+    if (!targetStatus || !canDropToColumn(order.status, columnKey)) {
+      setDragHint(
+        `Ticket #${order.orderNumber} (${order.status}) cannot skip straight to ${columnKey}. Move it step by step.`
+      );
+      return;
+    }
+
+    setDragHint('');
+    await onTransitionOrder(order.id, targetStatus);
+  }
+
+  function renderTicket(o, columnKey) {
+    const isFresh = newlyArrivedIds.includes(o.id);
+    const isDraggable = columnKey !== 'delivered' && busyId !== o.id;
+    const isDragging = dragOrderId === o.id;
+
+    return (
+      <article
+        key={o.id}
+        draggable={isDraggable}
+        onDragStart={(e) => handleDragStart(e, o)}
+        onDragEnd={handleDragEnd}
+        className={`rail-card ${isFresh ? 'rail-card--new' : ''} ${
+          isDragging ? 'rail-card--dragging' : ''
+        }`}
+      >
+        <div className="rail-card__accent" />
+        <div className="rail-card__body">
+          <div className="rail-card__top">
+            <strong className="tabular-nums">
+              #{o.orderNumber} {o.customer?.name || 'Customer'}
+            </strong>
+            <span className="tabular-nums">
+              {isDraggable ? '⋮⋮ ' : ''}
+              {formatClock(o.createdAt)}
+            </span>
+          </div>
+
+          <p className="rail-card__slot">{formatOrderSchedule(o, todayKey)}</p>
+
+          <ul className="rail-card__item-list">
+            {(o.items || []).map((item) => {
+              const customSummary = formatCustomizationSummary(item.customizations);
+              return (
+                <li key={item.id}>
+                  <span>
+                    <strong className="tabular-nums">{item.quantity}×</strong> {item.name || 'Dish'}
+                  </span>
+                  {customSummary && <small className="rail-card__custom">{customSummary}</small>}
+                </li>
+              );
+            })}
+          </ul>
+
+          {o.fulfillmentType === 'DELIVERY' && o.deliveryAddress && (
+            <p className="rail-card__meta">Deliver to: {o.deliveryAddress}</p>
+          )}
+          {o.notes && <p className="rail-card__note">Note: {o.notes}</p>}
+
+          <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+
+          {columnKey === 'new' && (
+            <div className="rail-card__actions">
+              <button
+                type="button"
+                className="rail-btn-primary"
+                disabled={busyId === o.id}
+                onClick={() => onTransitionOrder(o.id, 'COOKING')}
+              >
+                Accept &amp; cook
+              </button>
+              {o.status === 'PLACED' && (
+                <button
+                  type="button"
+                  className="rail-btn-secondary"
+                  disabled={busyId === o.id}
+                  onClick={() => onTransitionOrder(o.id, 'ACCEPTED')}
+                >
+                  Accept
+                </button>
+              )}
+              <button
+                type="button"
+                className="rail-btn-reject"
+                disabled={busyId === o.id}
+                onClick={() => onTransitionOrder(o.id, 'REJECTED')}
+              >
+                Reject
+              </button>
+            </div>
+          )}
+
+          {columnKey === 'cooking' && (
+            <div className="rail-card__actions">
+              <button
+                type="button"
+                className="rail-btn-primary"
+                disabled={busyId === o.id}
+                onClick={() => onTransitionOrder(o.id, 'READY')}
+              >
+                Mark ready
+              </button>
+            </div>
+          )}
+
+          {columnKey === 'ready' && (
+            <div className="rail-card__actions">
+              <button
+                type="button"
+                className="rail-btn-primary"
+                disabled={busyId === o.id}
+                onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
+              >
+                Mark delivered
+              </button>
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  }
+
+  const columns = [
+    { key: 'new', title: 'New', items: newOrders, emptyText: 'No incoming orders' },
+    { key: 'cooking', title: 'Cooking', items: cookingOrders, emptyText: 'Nothing on the stove' },
+    { key: 'ready', title: 'Ready', items: readyOrders, emptyText: 'No orders waiting' },
+    {
+      key: 'delivered',
+      title: 'Delivered',
+      items: deliveredOrders.slice(0, 10),
+      emptyText: 'None completed yet',
+    },
+  ];
+
+  return (
+    <section className={`order-rail ${flashActive ? 'order-rail--flash' : ''}`}>
+      <div className="order-rail__header">
+        <div>
+          <h2>Order board</h2>
+          <p>
+            {cafe.name} · Drag tickets across columns or tap buttons · Polls every 5s
+          </p>
+        </div>
+
+        <div className="order-rail__stats">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!cafe.isActive}
+            disabled={togglingPause}
+            onClick={onTogglePauseOrders}
+            className={`kitchen-switch ${!cafe.isActive ? 'kitchen-switch--paused' : ''}`}
+          >
+            <span className="kitchen-switch__track" aria-hidden="true">
+              <span className="kitchen-switch__thumb" />
+            </span>
+            <span>{cafe.isActive ? 'Pause all orders' : 'All orders paused'}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={soundEnabled}
+            className="rail-refresh-btn"
+            onClick={onToggleSound}
+          >
+            {soundEnabled ? 'Bell: On' : 'Bell: Muted'}
+          </button>
+
+          <button
+            type="button"
+            className="rail-refresh-btn"
+            onClick={onTestSound}
+            title="Play a test kitchen bell"
+          >
+            Test bell
+          </button>
+
+          <div className="rail-stat">
+            <span>Today:</span>
+            <strong className="tabular-nums">{analytics?.today?.orderCount ?? 0}</strong>
+          </div>
+          <div className="rail-stat">
+            <span>Sales:</span>
+            <strong className="tabular-nums">{formatCurrency(analytics?.today?.sales ?? 0)}</strong>
+          </div>
+          <button type="button" className="rail-plan-btn" onClick={onOpenSubscription}>
+            {planName} plan
+          </button>
+          <button type="button" className="rail-refresh-btn" onClick={onRefresh}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {newOrderBanner && (
+        <div className="new-order-banner" role="status" aria-live="assertive">
+          <strong>{newOrderBanner}</strong>
+          <button
+            type="button"
+            className="rail-refresh-btn"
+            onClick={onDismissNewOrderBanner}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {dragHint && (
+        <p className="rail-drag-hint" role="status">
+          {dragHint}
+        </p>
+      )}
+
+      <div className="order-rail__divider" />
+
+      <div className="order-rail__columns">
+        {columns.map((col) => {
+          const isValidTarget = dragOrderStatus
+            ? canDropToColumn(dragOrderStatus, col.key)
+            : false;
+          const isDropHovered = hoverCol === col.key;
+
+          return (
+            <div
+              key={col.key}
+              className={`rail-col ${
+                isDropHovered && isValidTarget
+                  ? 'rail-col--drop-target'
+                  : isDropHovered && dragOrderStatus
+                    ? 'rail-col--drop-invalid'
+                    : ''
+              }`}
+              onDragOver={(e) => handleDragOver(e, col.key)}
+              onDragLeave={(e) => handleDragLeave(e, col.key)}
+              onDrop={(e) => handleDrop(e, col.key)}
+            >
+              <h3 className="tabular-nums">
+                {col.title} ({col.key === 'delivered' ? deliveredOrders.length : col.items.length})
+              </h3>
+              {col.items.length === 0 ? (
+                <p className="rail-empty">{col.emptyText}</p>
+              ) : (
+                col.items.map((o) => renderTicket(o, col.key))
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {closedOrders.length > 0 && (
+        <p className="rail-closed-note tabular-nums">
+          Rejected / Cancelled orders on record: {closedOrders.length}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default OwnerOrderBoard;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { formatCurrency } from '../../utils/format';
 
 function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete }) {
@@ -6,9 +6,14 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
   const [savingQuantity, setSavingQuantity] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  async function handleQuantitySave() {
-    const parsed = Number(quantity);
-    if (!Number.isInteger(parsed) || parsed < 0) return;
+  useEffect(() => {
+    setQuantity(String(food.availableQuantity));
+  }, [food.availableQuantity]);
+
+  async function commitQuantity(nextVal) {
+    const parsed = Math.max(0, Math.floor(Number(nextVal)));
+    if (!Number.isFinite(parsed)) return;
+    setQuantity(String(parsed));
     if (parsed === food.availableQuantity) return;
 
     setSavingQuantity(true);
@@ -18,6 +23,13 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
       setSavingQuantity(false);
     }
   }
+
+  function handleQuantitySave() {
+    commitQuantity(quantity);
+  }
+
+  const currentQty = Number(food.availableQuantity ?? 0);
+  const restockTarget = Number(food.dailyCapacity || 0) > 0 ? Number(food.dailyCapacity) : 10;
 
   return (
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
@@ -43,8 +55,9 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
         <p className="food-card__meta">
           {food.categoryName || 'Uncategorised'}
           {food.preparationTimeMinutes ? ` · ${food.preparationTimeMinutes} min` : ''}
+          {food.dailyCapacity > 0 ? ` · Daily cap ${food.dailyCapacity}` : ''}
           {!food.isEnabled && ' · Hidden'}
-          {food.isEnabled && food.availableQuantity === 0 && ' · Sold out'}
+          {food.isEnabled && currentQty === 0 && ' · Sold out'}
         </p>
 
         {food.description && <p className="food-card__desc">{food.description}</p>}
@@ -53,18 +66,61 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
           <p className="food-card__ingredients">{food.ingredientList.join(' · ')}</p>
         )}
 
-        <div className="food-card__quantity">
-          <label htmlFor={`qty-${food.id}`}>Qty left</label>
-          <input
-            id={`qty-${food.id}`}
-            type="number"
-            min="0"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            onBlur={handleQuantitySave}
-          />
-          {savingQuantity && <small>Saving…</small>}
+        <div className="food-card__stock-row">
+          <div className="stock-stepper">
+            <label htmlFor={`qty-${food.id}`}>Plates left</label>
+            <div className="stock-stepper__controls">
+              <button
+                type="button"
+                className="button--secondary stock-stepper__btn"
+                aria-label={`Decrease ${food.name} stock`}
+                disabled={savingQuantity || currentQty <= 0}
+                onClick={() => commitQuantity(Math.max(0, currentQty - 1))}
+              >
+                −
+              </button>
+              <input
+                id={`qty-${food.id}`}
+                type="number"
+                min="0"
+                className="tabular-nums"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                onBlur={handleQuantitySave}
+              />
+              <button
+                type="button"
+                className="button--secondary stock-stepper__btn"
+                aria-label={`Increase ${food.name} stock`}
+                disabled={savingQuantity}
+                onClick={() => commitQuantity(currentQty + 1)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          {currentQty > 0 ? (
+            <button
+              type="button"
+              className="button--danger btn-compact stock-soldout-btn"
+              disabled={savingQuantity}
+              onClick={() => commitQuantity(0)}
+            >
+              Sold out
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-forest btn-compact stock-soldout-btn"
+              disabled={savingQuantity}
+              onClick={() => commitQuantity(restockTarget)}
+            >
+              Restock ({restockTarget})
+            </button>
+          )}
         </div>
+        {savingQuantity && <small className="cafe-card__meta">Saving stock…</small>}
 
         <div className="food-card__actions">
           <button type="button" onClick={() => onEdit(food)}>

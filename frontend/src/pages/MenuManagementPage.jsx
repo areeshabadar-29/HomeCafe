@@ -92,6 +92,17 @@ function MenuManagementPage() {
     }
   }
 
+  async function handleHideSoldOut() {
+    const soldOutVisible = foods.filter((f) => f.isEnabled && f.availableQuantity === 0);
+    if (soldOutVisible.length === 0) return;
+    try {
+      await Promise.all(soldOutVisible.map((f) => menuApi.setFoodEnabled(cafeId, f.id, false)));
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not hide sold-out dishes.');
+    }
+  }
+
   async function handleDeleteFood(food) {
     try {
       const result = await menuApi.deleteFood(cafeId, food.id);
@@ -106,10 +117,12 @@ function MenuManagementPage() {
     }
   }
 
+  const soldOutVisibleCount = foods.filter((f) => f.isEnabled && f.availableQuantity === 0).length;
+
   return (
     <div className="container storefront">
       <p>
-        <Link to="/cafe/dashboard" className="text-link">
+        <Link to="/owner/menu" className="text-link">
           ← Back to owner dashboard
         </Link>
       </p>
@@ -121,6 +134,28 @@ function MenuManagementPage() {
             View public menu →
           </Link>
         )}
+      </div>
+
+      <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
+        <div className="section-header">
+          <div>
+            <h2 style={{ margin: 0 }}>Daily menu rotation</h2>
+            <p className="cafe-card__meta">
+              Serve Biryani today, or click <strong>Edit</strong> on any dish tomorrow to swap it to
+              Chowmein or Chicken Karahi, update prices, or hide dishes you aren&apos;t cooking
+              today.
+            </p>
+          </div>
+          {soldOutVisibleCount > 0 && (
+            <button
+              type="button"
+              className="button--secondary btn-compact"
+              onClick={handleHideSoldOut}
+            >
+              Hide {soldOutVisibleCount} sold-out {soldOutVisibleCount === 1 ? 'dish' : 'dishes'}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -157,6 +192,7 @@ function MenuManagementPage() {
 
         {editingFood && (
           <FoodForm
+            key={editingFood.id}
             categories={categories}
             initialValues={{
               name: editingFood.name,

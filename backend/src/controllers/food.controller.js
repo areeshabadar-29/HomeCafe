@@ -67,6 +67,11 @@ const setAvailableQuantity = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Availability updated', { food });
 });
 
+const resetDailyStock = asyncHandler(async (req, res) => {
+  const foods = await foodService.resetDailyStock(req.params.cafeId);
+  sendSuccess(res, 200, 'Daily stock reset to daily capacity', { foods });
+});
+
 const deleteFood = asyncHandler(async (req, res) => {
   const { deleted, food } = await foodService.deleteFood(req.params.cafeId, req.params.foodId);
   sendSuccess(
@@ -87,5 +92,6 @@ module.exports = {
   updateFood,
   setEnabledState,
   setAvailableQuantity,
+  resetDailyStock,
   deleteFood,
 };

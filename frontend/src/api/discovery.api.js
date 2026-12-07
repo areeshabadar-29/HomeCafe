@@ -34,10 +34,16 @@ async function getFoodById(foodId) {
   return data.data.food;
 }
 
+async function getFoodReviews(foodId) {
+  const { data } = await client.get(`/foods/${foodId}/reviews`);
+  return data.data; // { summary, reviews }
+}
+
 export default {
   listCafes,
   searchFoods,
   getCafeProfile,
   getCafeProfileBySlug,
   getFoodById,
+  getFoodReviews,
 };

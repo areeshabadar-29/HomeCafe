@@ -19,6 +19,7 @@ const EMPTY = {
   longitude: '',
   openingTime: '10:00',
   closingTime: '22:00',
+  cutoffTime: '21:30',
   supportsDelivery: false,
   supportsPickup: true,
 };
@@ -72,6 +73,7 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
         longitude: form.longitude !== '' ? Number(form.longitude) : undefined,
         openingTime: form.openingTime || undefined,
         closingTime: form.closingTime || undefined,
+        cutoffTime: form.cutoffTime || null,
         supportsDelivery: form.supportsDelivery,
         supportsPickup: form.supportsPickup,
         profileImage: files.profileImage || undefined,
@@ -196,6 +198,16 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
             name="closingTime"
             type="time"
             value={form.closingTime}
+            onChange={handleChange}
+          />
+        </div>
+        <div>
+          <label htmlFor="cutoffTime">Order cutoff</label>
+          <input
+            id="cutoffTime"
+            name="cutoffTime"
+            type="time"
+            value={form.cutoffTime}
             onChange={handleChange}
           />
         </div>

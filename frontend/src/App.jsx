@@ -1,12 +1,15 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { CafeProvider } from './context/CafeContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { LocationProvider } from './context/LocationContext.jsx';
+import { OwnerSidebarProvider } from './context/OwnerSidebarContext.jsx';
 import ProtectedRoute from './components/common/ProtectedRoute.jsx';
 import Navbar from './components/common/Navbar.jsx';
 import CartSwitchBanner from './components/cart/CartSwitchBanner.jsx';
 import StickyTiffinBar from './components/cart/StickyTiffinBar.jsx';
+import OrderNotificationWatcher from './components/order/OrderNotificationWatcher.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -20,83 +23,112 @@ import CartPage from './pages/CartPage.jsx';
 import OrderHistoryPage from './pages/OrderHistoryPage.jsx';
 import OrderDetailPage from './pages/OrderDetailPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
+import FeedbackPage from './pages/FeedbackPage.jsx';
+
+function OwnerSectionRoute({ section }) {
+  return (
+    <ProtectedRoute roles={['CAFE_OWNER', 'SUPER_ADMIN']}>
+      <CafeDashboardPage section={section} />
+    </ProtectedRoute>
+  );
+}
 
 function App() {
   return (
-    <AuthProvider>
-      <CafeProvider>
-        <CartProvider>
-          <LocationProvider>
-            <div className="app-shell">
-              <Navbar />
-              <CartSwitchBanner />
-              <main className="app-main">
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
+    <ThemeProvider>
+      <AuthProvider>
+        <CafeProvider>
+          <CartProvider>
+            <LocationProvider>
+              <OwnerSidebarProvider>
+                <div className="app-shell">
+                  <Navbar />
+                  <CartSwitchBanner />
+                  <OrderNotificationWatcher />
+                  <main className="app-main">
+                    <Routes>
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/login" element={<LoginPage />} />
+                      <Route path="/register" element={<RegisterPage />} />
 
-                  {/* Public storefront & discovery */}
-                  <Route path="/browse" element={<BrowsePage />} />
-                  <Route path="/cafe/:slug" element={<CafeProfilePage />} />
-                  <Route path="/cafes/:cafeId" element={<CafeProfilePage />} />
-                  <Route path="/foods/:foodId" element={<FoodDetailPage />} />
+                      {/* Public storefront & discovery */}
+                      <Route path="/browse" element={<BrowsePage />} />
+                      <Route path="/cafe/:slug" element={<CafeProfilePage />} />
+                      <Route path="/cafes/:cafeId" element={<CafeProfilePage />} />
+                      <Route path="/foods/:foodId" element={<FoodDetailPage />} />
 
-                  <Route path="/cart" element={<CartPage />} />
+                      <Route path="/cart" element={<CartPage />} />
 
-                  <Route
-                    path="/orders"
-                    element={
-                      <ProtectedRoute>
-                        <OrderHistoryPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/orders/:orderId"
-                    element={
-                      <ProtectedRoute>
-                        <OrderDetailPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                      <Route
+                        path="/orders"
+                        element={
+                          <ProtectedRoute>
+                            <OrderHistoryPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/orders/:orderId"
+                        element={
+                          <ProtectedRoute>
+                            <OrderDetailPage />
+                          </ProtectedRoute>
+                        }
+                      />
 
-                  <Route
-                    path="/cafe/create"
-                    element={
-                      <ProtectedRoute>
-                        <CreateCafePage />
-                      </ProtectedRoute>
-                    }
-                  />
+                      <Route
+                        path="/cafe/create"
+                        element={
+                          <ProtectedRoute>
+                            <CreateCafePage />
+                          </ProtectedRoute>
+                        }
+                      />
 
-                  <Route
-                    path="/cafe/dashboard"
-                    element={
-                      <ProtectedRoute roles={['CAFE_OWNER', 'SUPER_ADMIN']}>
-                        <CafeDashboardPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                      {/* Owner Dashboard Sidebar Routes */}
+                      <Route path="/owner" element={<Navigate to="/owner/orders" replace />} />
+                      <Route path="/owner/orders" element={<OwnerSectionRoute section="rail" />} />
+                      <Route path="/owner/menu" element={<OwnerSectionRoute section="menu" />} />
+                      <Route path="/owner/studio" element={<OwnerSectionRoute section="studio" />} />
+                      <Route
+                        path="/owner/analytics"
+                        element={<OwnerSectionRoute section="analytics" />}
+                      />
+                      <Route
+                        path="/owner/reviews"
+                        element={<OwnerSectionRoute section="reviews" />}
+                      />
+                      <Route
+                        path="/owner/subscription"
+                        element={<OwnerSectionRoute section="subscription" />}
+                      />
+                      <Route
+                        path="/owner/settings"
+                        element={<OwnerSectionRoute section="settings" />}
+                      />
+                      <Route path="/cafe/dashboard" element={<Navigate to="/owner/orders" replace />} />
 
-                  <Route
-                    path="/cafe/menu"
-                    element={
-                      <ProtectedRoute roles={['CAFE_OWNER', 'SUPER_ADMIN']}>
-                        <MenuManagementPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                      <Route
+                        path="/cafe/menu"
+                        element={
+                          <ProtectedRoute roles={['CAFE_OWNER', 'SUPER_ADMIN']}>
+                            <MenuManagementPage />
+                          </ProtectedRoute>
+                        }
+                      />
 
-                  <Route path="/admin" element={<AdminDashboardPage />} />
-                </Routes>
-              </main>
-              <StickyTiffinBar />
-            </div>
-          </LocationProvider>
-        </CartProvider>
-      </CafeProvider>
-    </AuthProvider>
+                      <Route path="/admin" element={<AdminDashboardPage />} />
+                      <Route path="/feedback" element={<FeedbackPage />} />
+                    </Routes>
+                  </main>
+                  <StickyTiffinBar />
+                </div>
+              </OwnerSidebarProvider>
+            </LocationProvider>
+          </CartProvider>
+        </CafeProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

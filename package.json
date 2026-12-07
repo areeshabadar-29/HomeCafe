@@ -13,5 +13,9 @@
     "build": "cd frontend && ./node_modules/.bin/vite build",
     "start": "node backend/src/server.js",
     "lint": "cd backend && ./node_modules/.bin/eslint src && cd ../frontend && ./node_modules/.bin/eslint src"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0"
   }
 }

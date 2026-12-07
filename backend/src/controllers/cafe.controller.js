@@ -58,4 +58,27 @@ const setActiveState = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, cafe.isActive ? 'Café activated' : 'Café deactivated', { cafe });
 });
 
-module.exports = { createCafe, getMyCafe, getCafeById, updateCafe, setActiveState };
+const setPopupNote = asyncHandler(async (req, res) => {
+  const cafe = await cafeService.setPopupNote(req.params.cafeId, req.body.popupNote);
+  sendSuccess(
+    res,
+    200,
+    cafe.popupNote ? 'Kitchen popup note updated' : 'Kitchen popup note cleared',
+    { cafe }
+  );
+});
+
+const updateCafeScene = asyncHandler(async (req, res) => {
+  const cafe = await cafeService.updateCafeScene(req.params.cafeId, req.body);
+  sendSuccess(res, 200, '3D café scene & decorations saved', { cafe });
+});
+
+module.exports = {
+  createCafe,
+  getMyCafe,
+  getCafeById,
+  updateCafe,
+  setActiveState,
+  setPopupNote,
+  updateCafeScene,
+};

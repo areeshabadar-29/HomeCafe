@@ -11,13 +11,44 @@ const EMPTY = {
   isEnabled: true,
 };
 
+function formatExtrasText(extras = []) {
+  return extras
+    .map((ex) => `${ex.label}:${ex.priceDelta || 0}`)
+    .join(', ');
+}
+
+function parseExtrasText(raw) {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(',')
+    .map((part, idx) => {
+      const [labelPart, pricePart] = part.split(':');
+      const label = (labelPart || '').trim();
+      if (!label) return null;
+      const priceDelta = Math.max(0, Number(pricePart || 0) || 0);
+      return {
+        id: `extra-${idx}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        label,
+        priceDelta,
+      };
+    })
+    .filter(Boolean);
+}
+
 /**
  * Shared by the "add dish" and "edit dish" flows so field rules live in one
  * place. onSubmit receives a flat object; `image` is a File when the user
  * picked one.
  */
 function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLabel = 'Save' }) {
-  const [form, setForm] = useState({ ...EMPTY, ...(initialValues || {}) });
+  const initialCustom = initialValues?.customizationOptions || {};
+  const [form, setForm] = useState({
+    ...EMPTY,
+    ...(initialValues || {}),
+    spiceText: (initialCustom.spiceLevels || []).join(', '),
+    extrasText: formatExtrasText(initialCustom.extras || []),
+    removalsText: (initialCustom.removals || []).join(', '),
+  });
   const [imageFile, setImageFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -32,8 +63,25 @@ function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLa
     setError('');
     setSubmitting(true);
     try {
+      const spiceLevels = form.spiceText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const extras = parseExtrasText(form.extrasText);
+      const removals = form.removalsText
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean);
+
+      const hasCustom = spiceLevels.length > 0 || extras.length > 0 || removals.length > 0;
+      const { spiceText: _s, extrasText: _e, removalsText: _r, customizationOptions: _co, ...rest } =
+        form;
+
       await onSubmit({
-        ...form,
+        ...rest,
+        customizationConfig: hasCustom
+          ? JSON.stringify({ spiceLevels, extras, removals })
+          : '',
         image: imageFile || undefined,
       });
     } catch (err) {
@@ -66,7 +114,7 @@ function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLa
         value={form.ingredients}
         onChange={handleChange}
       />
-      <small style={{ color: '#6b7280' }}>Separate with commas.</small>
+      <small className="cafe-card__meta">Separate with commas.</small>
 
       <label htmlFor="food-category">Category</label>
       <select id="food-category" name="categoryId" value={form.categoryId} onChange={handleChange}>
@@ -115,6 +163,38 @@ function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLa
         onChange={handleChange}
       />
 
+      <details className="food-custom-details" style={{ marginTop: '0.75rem' }}>
+        <summary>Dish customisation chips (optional)</summary>
+        <div style={{ marginTop: '0.5rem' }}>
+          <label htmlFor="food-spice">Spice levels (comma-separated)</label>
+          <input
+            id="food-spice"
+            name="spiceText"
+            placeholder="Mild, Medium, Spicy"
+            value={form.spiceText}
+            onChange={handleChange}
+          />
+
+          <label htmlFor="food-extras">Paid extras (Label:Price, comma-separated)</label>
+          <input
+            id="food-extras"
+            name="extrasText"
+            placeholder="Mint Raita:60, Extra Naan:80"
+            value={form.extrasText}
+            onChange={handleChange}
+          />
+
+          <label htmlFor="food-removals">Removable ingredients (comma-separated)</label>
+          <input
+            id="food-removals"
+            name="removalsText"
+            placeholder="No cilantro, No fried onions"
+            value={form.removalsText}
+            onChange={handleChange}
+          />
+        </div>
+      </details>
+
       <label htmlFor="food-image">Photo</label>
       <input
         id="food-image"
@@ -129,7 +209,7 @@ function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLa
       </label>
 
       {error && (
-        <p role="alert" style={{ color: 'crimson' }}>
+        <p role="alert" className="form-error">
           {error}
         </p>
       )}

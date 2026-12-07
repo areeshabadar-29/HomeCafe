@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { SCENE_THEMES, SKY_MOODS, DECORATION_TYPES } = require('../constants/cafeScene');
 
 const timeString = z
   .string()
@@ -28,11 +29,18 @@ const cafeFields = {
   description: z.string().trim().max(2000).optional(),
   cuisineTags: z.string().trim().max(500).optional(),
   awningColor: hexColor.optional(),
+  popupNote: z
+    .string()
+    .trim()
+    .max(500, 'Popup note cannot exceed 500 characters')
+    .nullable()
+    .optional(),
   locationText: z.string().trim().max(255).optional(),
   latitude: coordinate.min(-90).max(90).optional(),
   longitude: coordinate.min(-180).max(180).optional(),
   openingTime: timeString.optional(),
   closingTime: timeString.optional(),
+  cutoffTime: timeString.nullable().optional(),
   supportsDelivery: booleanish.optional(),
   supportsPickup: booleanish.optional(),
 };
@@ -62,9 +70,46 @@ const setActiveSchema = z.object({
   body: z.object({ isActive: booleanish }),
 });
 
+const setPopupNoteSchema = z.object({
+  params: z.object({ cafeId: z.string().uuid('Invalid café id') }),
+  body: z.object({
+    popupNote: z
+      .string()
+      .trim()
+      .max(500, 'Popup note cannot exceed 500 characters')
+      .nullable()
+      .optional(),
+  }),
+});
+
+const decorationItemSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  type: z.enum(DECORATION_TYPES),
+  x: z.coerce.number().finite().min(-4.2).max(4.2),
+  y: z.coerce.number().finite().min(0).max(3.6),
+  z: z.coerce.number().finite().min(-2.2).max(3.2),
+  scale: z.coerce.number().finite().min(0.5).max(1.8).default(1),
+  color: hexColor.optional(),
+  label: z.string().trim().max(18).optional(),
+});
+
+const updateCafeSceneSchema = z.object({
+  params: z.object({ cafeId: z.string().uuid('Invalid café id') }),
+  body: z.object({
+    enabled: z.boolean().default(true),
+    theme: z.enum(SCENE_THEMES),
+    skyMood: z.enum(SKY_MOODS).default('GOLDEN_HOUR'),
+    awningColor: hexColor.optional(),
+    signSubtitle: z.string().trim().max(36).optional(),
+    decorations: z.array(decorationItemSchema).max(16).default([]),
+  }),
+});
+
 module.exports = {
   createCafeSchema,
   updateCafeSchema,
   cafeIdParamSchema,
   setActiveSchema,
+  setPopupNoteSchema,
+  updateCafeSceneSchema,
 };

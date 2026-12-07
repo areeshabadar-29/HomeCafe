@@ -1,8 +1,5 @@
 import client from './client';
 
-// Café create/update send multipart because they may carry image files.
-// Undefined/empty values are skipped so a PATCH doesn't blank out fields
-// the user didn't touch.
 function toFormData(fields) {
   const formData = new FormData();
   Object.entries(fields).forEach(([key, value]) => {
@@ -37,4 +34,44 @@ async function setActiveState(cafeId, isActive) {
   return data.data.cafe;
 }
 
-export default { createCafe, getMyCafe, getCafeById, updateCafe, setActiveState };
+async function setPopupNote(cafeId, popupNote) {
+  const { data } = await client.patch(`/cafes/${cafeId}/popup-note`, {
+    popupNote: popupNote && popupNote.trim() ? popupNote.trim() : null,
+  });
+  return data.data.cafe;
+}
+
+async function getCafeReviews(cafeId, foodId) {
+  const { data } = await client.get(`/cafes/${cafeId}/reviews`, {
+    params: foodId ? { foodId } : undefined,
+  });
+  return data.data; // { summary, reviews }
+}
+
+async function getOwnerCafeReviews(cafeId) {
+  const { data } = await client.get(`/cafes/${cafeId}/reviews/manage`);
+  return data.data; // { summary, ratingBreakdown, tagCounts, reviews }
+}
+
+async function submitCafeReview(cafeId, payload) {
+  const { data } = await client.post(`/cafes/${cafeId}/reviews`, payload);
+  return data.data; // { review, summary, reviews }
+}
+
+async function updateCafeScene(cafeId, scenePayload) {
+  const { data } = await client.patch(`/cafes/${cafeId}/scene`, scenePayload);
+  return data.data.cafe;
+}
+
+export default {
+  createCafe,
+  getMyCafe,
+  getCafeById,
+  updateCafe,
+  setActiveState,
+  setPopupNote,
+  getCafeReviews,
+  getOwnerCafeReviews,
+  submitCafeReview,
+  updateCafeScene,
+};

@@ -46,7 +46,7 @@ function CategoryManager({ categories, onCreate, onRename, onDelete }) {
       <h2>Categories</h2>
 
       {categories.length === 0 && (
-        <p style={{ color: '#6b7280' }}>
+        <p className="cafe-card__meta">
           No categories yet. Dishes without one show as “Uncategorised”.
         </p>
       )}
@@ -72,7 +72,7 @@ function CategoryManager({ categories, onCreate, onRename, onDelete }) {
               <>
                 <span>
                   {category.name}{' '}
-                  <small style={{ color: '#6b7280' }}>({category.foodCount ?? 0})</small>
+                  <small className="cafe-card__meta">({category.foodCount ?? 0})</small>
                 </span>
                 <button
                   className="button--secondary"
@@ -110,7 +110,7 @@ function CategoryManager({ categories, onCreate, onRename, onDelete }) {
       </form>
 
       {error && (
-        <p role="alert" style={{ color: 'crimson' }}>
+        <p role="alert" className="form-error">
           {error}
         </p>
       )}

@@ -74,7 +74,7 @@ function CreateCafePage() {
 
   useEffect(() => {
     if (!loading && hasCafe) {
-      navigate('/cafe/dashboard', { replace: true });
+      navigate('/owner/orders', { replace: true });
     }
   }, [hasCafe, loading, navigate]);
 
@@ -181,7 +181,7 @@ function CreateCafePage() {
       }
 
       await loadMyCafe();
-      navigate('/cafe/dashboard', { replace: true });
+      navigate('/owner/orders', { replace: true });
     } catch (err) {
       const details = err.response?.data?.details;
       setError(
@@ -195,7 +195,7 @@ function CreateCafePage() {
   const previewSlug = cafeForm.slug.trim() || slugifyPreview(cafeForm.name);
 
   return (
-    <div className="container storefront" style={{ maxWidth: 680 }}>
+    <div className="container storefront">
       <p className="wizard-step-label">Step {step} of 3</p>
 
       {step === 1 && (

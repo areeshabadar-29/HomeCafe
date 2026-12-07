@@ -1,5 +1,6 @@
 const express = require('express');
 const adminController = require('../controllers/admin.controller');
+const feedbackController = require('../controllers/feedback.controller');
 const authenticate = require('../middleware/authenticate');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
@@ -9,6 +10,7 @@ const {
   adminUpdateCafeStatusSchema,
   adminUpdateCafePlanSchema,
 } = require('../validators/admin.validator');
+const { updateFeedbackStatusSchema } = require('../validators/feedback.validator');
 
 const router = express.Router();
 
@@ -25,6 +27,11 @@ router.patch(
   '/cafes/:cafeId/plan',
   validate(adminUpdateCafePlanSchema),
   adminController.updateCafePlan
+);
+router.patch(
+  '/feedback/:feedbackId',
+  validate(updateFeedbackStatusSchema),
+  feedbackController.updateFeedbackStatus
 );
 
 module.exports = router;

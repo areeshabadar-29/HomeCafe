@@ -19,6 +19,7 @@ const cafeRoutes = require('./routes/cafe.routes');
 const publicFoodRoutes = require('./routes/publicFood.routes');
 const orderRoutes = require('./routes/order.routes');
 const adminRoutes = require('./routes/admin.routes');
+const feedbackRoutes = require('./routes/feedback.routes');
 const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
@@ -91,6 +92,7 @@ app.use('/api/cafes', cafeRoutes);
 app.use('/api/foods', publicFoodRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // --- Serve built React frontend + SPA fallback ---
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');

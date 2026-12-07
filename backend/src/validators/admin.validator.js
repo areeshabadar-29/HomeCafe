@@ -4,6 +4,8 @@ const adminListCafesSchema = z.object({
   query: z
     .object({
       status: z.enum(['PENDING', 'APPROVED', 'SUSPENDED']).optional(),
+      plan: z.enum(['FREE', 'BASIC', 'PRO']).optional(),
+      area: z.string().trim().max(120).optional(),
       search: z.string().trim().max(120).optional(),
     })
     .optional(),

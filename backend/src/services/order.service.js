@@ -11,8 +11,32 @@ const {
 } = require('../constants/orderStatus');
 const subscriptionService = require('./subscription.service');
 
+const { parseCustomizationConfig } = require('./food.service');
+
 function round2(n) {
   return Math.round(n * 100) / 100;
+}
+
+function getLocalDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseItemCustomizations(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      spiceLevel: parsed.spiceLevel || null,
+      extras: Array.isArray(parsed.extras) ? parsed.extras : [],
+      removals: Array.isArray(parsed.removals) ? parsed.removals : [],
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toPublicOrder(order) {
@@ -22,6 +46,8 @@ function toPublicOrder(order) {
     status: order.status,
     fulfillmentType: order.fulfillmentType,
     deliveryAddress: order.deliveryAddress,
+    deliverySlot: order.deliverySlot || null,
+    scheduledDate: order.scheduledDate || null,
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount || 0),
     total: Number(order.total),
@@ -50,10 +76,32 @@ function toPublicOrder(order) {
       foodId: item.foodId,
       name: item.food?.name,
       imageUrl: item.food?.imageUrl,
+      currentPrice: item.food?.price != null ? Number(item.food.price) : Number(item.unitPrice),
+      availableQuantity: item.food?.availableQuantity ?? null,
+      isEnabled: item.food?.isEnabled ?? true,
       quantity: item.quantity,
       unitPrice: Number(item.unitPrice),
       lineTotal: Number(item.lineTotal),
+      customizations: parseItemCustomizations(item.customizations),
     })),
+    review: order.reviews?.[0]
+      ? {
+          id: order.reviews[0].id,
+          rating: order.reviews[0].rating,
+          servingRating: order.reviews[0].servingRating ?? order.reviews[0].rating,
+          tags: (() => {
+            if (!order.reviews[0].tags) return [];
+            try {
+              const parsed = JSON.parse(order.reviews[0].tags);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          })(),
+          comment: order.reviews[0].comment || '',
+          createdAt: order.reviews[0].createdAt,
+        }
+      : null,
   };
 }
 
@@ -69,12 +117,68 @@ const ORDER_INCLUDE = {
     },
   },
   customer: { select: { id: true, name: true, phone: true } },
-  items: { include: { food: { select: { name: true, imageUrl: true } } } },
+  items: {
+    include: {
+      food: {
+        select: {
+          name: true,
+          imageUrl: true,
+          price: true,
+          availableQuantity: true,
+          isEnabled: true,
+        },
+      },
+    },
+  },
+  reviews: { orderBy: [{ createdAt: 'desc' }] },
 };
+
+function resolveItemCustomizations(food, requested = {}) {
+  const options = parseCustomizationConfig(food.customizationConfig);
+  const spiceLevel =
+    requested.spiceLevel && options.spiceLevels.includes(requested.spiceLevel)
+      ? requested.spiceLevel
+      : null;
+
+  const selectedExtraKeys = new Set(
+    Array.isArray(requested.extras) ? requested.extras.map((x) => String(x)) : []
+  );
+  const selectedExtras = options.extras.filter(
+    (ex) => selectedExtraKeys.has(ex.id) || selectedExtraKeys.has(ex.label)
+  );
+  const extrasTotal = round2(selectedExtras.reduce((s, ex) => s + Number(ex.priceDelta || 0), 0));
+
+  const selectedRemovalsSet = new Set(
+    Array.isArray(requested.removals) ? requested.removals.map((r) => String(r)) : []
+  );
+  const ingredientDefaults = (food.ingredients || '')
+    .split(',')
+    .map((i) => i.trim())
+    .filter(Boolean)
+    .map((i) => `No ${i}`);
+  const allowedRemovals = new Set([...options.removals, ...ingredientDefaults]);
+  const selectedRemovals = [...selectedRemovalsSet].filter((r) => allowedRemovals.has(r));
+
+  const hasAny = spiceLevel || selectedExtras.length > 0 || selectedRemovals.length > 0;
+  return {
+    extrasTotal,
+    serialized: hasAny
+      ? JSON.stringify({
+          spiceLevel,
+          extras: selectedExtras.map((ex) => ({
+            id: ex.id,
+            label: ex.label,
+            priceDelta: ex.priceDelta,
+          })),
+          removals: selectedRemovals,
+        })
+      : null,
+  };
+}
 
 async function createOrder(
   customerId,
-  { cafeId, items, fulfillmentType, deliveryAddress, notes, promoCode }
+  { cafeId, items, fulfillmentType, deliveryAddress, deliverySlot, scheduledDate, notes, promoCode }
 ) {
   const cafe = await prisma.cafe.findUnique({
     where: { id: cafeId },
@@ -90,6 +194,28 @@ async function createOrder(
   }
   if (fulfillmentType === 'PICKUP' && !cafe.supportsPickup) {
     throw ApiError.badRequest('This café does not offer pickup');
+  }
+
+  const todayKey = getLocalDateKey();
+  const targetDate = scheduledDate || todayKey;
+  if (targetDate < todayKey) {
+    throw ApiError.badRequest('Scheduled date cannot be in the past');
+  }
+  const maxFuture = new Date();
+  maxFuture.setDate(maxFuture.getDate() + 7);
+  if (targetDate > getLocalDateKey(maxFuture)) {
+    throw ApiError.badRequest('Pre-orders can be placed up to 7 days in advance');
+  }
+
+  if (targetDate === todayKey && cafe.cutoffTime && /^\d{2}:\d{2}$/.test(cafe.cutoffTime)) {
+    const now = new Date();
+    const [ch, cm] = cafe.cutoffTime.split(':').map(Number);
+    const currentMin = now.getHours() * 60 + now.getMinutes();
+    if (currentMin >= ch * 60 + cm) {
+      throw ApiError.badRequest(
+        `Today's order cutoff (${cafe.cutoffTime}) has passed. Pick tomorrow's date to pre-order.`
+      );
+    }
   }
 
   // Server-enforced monthly subscription order quota
@@ -110,29 +236,26 @@ async function createOrder(
     }
   }
 
+  // Sum total requested quantity per foodId across all customization variants
   const quantityByFoodId = new Map();
   for (const item of items) {
     quantityByFoodId.set(item.foodId, (quantityByFoodId.get(item.foodId) || 0) + item.quantity);
   }
 
   const order = await prisma.$transaction(async (tx) => {
-    const orderItemsData = [];
-    let subtotal = 0;
+    const foodById = new Map();
 
-    for (const [foodId, quantity] of quantityByFoodId) {
+    // 1. Validate availability and atomically decrement stock per foodId
+    for (const [foodId, totalQty] of quantityByFoodId) {
       const food = await tx.food.findUnique({ where: { id: foodId } });
 
       if (!food || food.cafeId !== cafeId || !food.isEnabled) {
         throw ApiError.badRequest(`"${food?.name || 'One of the items'}" is no longer available`);
       }
 
-      const unitPrice = Number(food.price);
-      const lineTotal = round2(unitPrice * quantity);
-      subtotal += lineTotal;
-
       const decremented = await tx.food.updateMany({
-        where: { id: foodId, availableQuantity: { gte: quantity } },
-        data: { availableQuantity: { decrement: quantity } },
+        where: { id: foodId, availableQuantity: { gte: totalQty } },
+        data: { availableQuantity: { decrement: totalQty } },
       });
 
       if (decremented.count === 0) {
@@ -141,7 +264,27 @@ async function createOrder(
         );
       }
 
-      orderItemsData.push({ foodId, quantity, unitPrice, lineTotal });
+      foodById.set(foodId, food);
+    }
+
+    // 2. Build verified order items with server-computed customization prices
+    const orderItemsData = [];
+    let subtotal = 0;
+
+    for (const item of items) {
+      const food = foodById.get(item.foodId);
+      const { extrasTotal, serialized } = resolveItemCustomizations(food, item.customizations);
+      const unitPrice = round2(Number(food.price) + extrasTotal);
+      const lineTotal = round2(unitPrice * item.quantity);
+      subtotal += lineTotal;
+
+      orderItemsData.push({
+        foodId: item.foodId,
+        quantity: item.quantity,
+        unitPrice,
+        lineTotal,
+        customizations: serialized,
+      });
     }
 
     subtotal = round2(subtotal);
@@ -160,6 +303,8 @@ async function createOrder(
         status: ORDER_STATUS.PLACED,
         fulfillmentType,
         deliveryAddress: fulfillmentType === 'DELIVERY' ? deliveryAddress : null,
+        deliverySlot: deliverySlot || null,
+        scheduledDate: targetDate,
         subtotal,
         discountAmount,
         total,
@@ -317,12 +462,14 @@ async function getCafeAnalytics(cafeId) {
         statusCounts,
       },
       usage: subDetails.usage,
+      bestSellingDish: null,
       topDishes: [],
       dailyRevenue: [],
+      weeklyRevenue: [],
     };
   }
 
-  // Pro analytics: top-selling dishes + 7-day sales chart
+  // Pro analytics: top-selling dishes + 7-day daily + 6-week weekly sales charts
   const dishMap = new Map();
   for (const order of validOrders) {
     for (const item of order.items || []) {
@@ -338,9 +485,13 @@ async function getCafeAnalytics(cafeId) {
       dishMap.set(item.foodId, entry);
     }
   }
-  const topDishes = [...dishMap.values()]
-    .sort((a, b) => b.revenue - a.revenue)
+  const allDishStats = [...dishMap.values()];
+  const topDishes = [...allDishStats]
+    .sort((a, b) => b.revenue - a.revenue || b.quantitySold - a.quantitySold)
     .slice(0, 6);
+  const bestSellingDish =
+    [...allDishStats].sort((a, b) => b.quantitySold - a.quantitySold || b.revenue - a.revenue)[0] ||
+    null;
 
   const dailyRevenue = [];
   for (let i = 6; i >= 0; i--) {
@@ -358,6 +509,22 @@ async function getCafeAnalytics(cafeId) {
     });
   }
 
+  const weeklyRevenue = [];
+  for (let w = 5; w >= 0; w--) {
+    const weekEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - w * 7 + 1);
+    const weekStart = new Date(weekEnd.getFullYear(), weekEnd.getMonth(), weekEnd.getDate() - 7);
+    const weekOrders = validOrders.filter((o) => {
+      const d = new Date(o.createdAt);
+      return d >= weekStart && d < weekEnd;
+    });
+    weeklyRevenue.push({
+      weekStart: weekStart.toISOString().slice(0, 10),
+      label: weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      orders: weekOrders.length,
+      sales: round2(weekOrders.reduce((s, o) => s + Number(o.total), 0)),
+    });
+  }
+
   return {
     analyticsEnabled: true,
     plan: planTier,
@@ -372,8 +539,10 @@ async function getCafeAnalytics(cafeId) {
       statusCounts,
     },
     usage: subDetails.usage,
+    bestSellingDish,
     topDishes,
     dailyRevenue,
+    weeklyRevenue,
   };
 }
 

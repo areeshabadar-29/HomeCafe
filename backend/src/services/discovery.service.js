@@ -5,6 +5,8 @@ const { CAFE_STATUS, PLAN_TIERS } = require('../constants/plans');
 const { haversineDistanceKm } = require('../utils/geo');
 const { toPublicCafe } = require('./cafe.service');
 const { toPublicFood } = require('./food.service');
+const reviewService = require('./review.service');
+const subscriptionService = require('./subscription.service');
 
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
@@ -93,16 +95,19 @@ async function listCafes({
 
   const hasUserLocation = lat !== undefined && lng !== undefined;
 
-  const allMatching = await prisma.cafe.findMany({
-    where,
-    orderBy: [{ createdAt: 'desc' }],
-    include: {
-      owner: { select: { id: true, name: true } },
-      subscription: true,
-      promotions: { where: { isActive: true }, orderBy: [{ createdAt: 'desc' }] },
-      _count: { select: { foods: true, reviews: true } },
-    },
-  });
+  const [{ byCafeId }, allMatching] = await Promise.all([
+    reviewService.getCafeRatingStats(),
+    prisma.cafe.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }],
+      include: {
+        owner: { select: { id: true, name: true } },
+        subscription: true,
+        promotions: { where: { isActive: true }, orderBy: [{ createdAt: 'desc' }] },
+        _count: { select: { foods: true, reviews: true } },
+      },
+    }),
+  ]);
 
   let enriched = allMatching.map((cafe) => {
     const distanceKm = hasUserLocation
@@ -110,12 +115,25 @@ async function listCafes({
       : null;
     const activePromotions =
       cafe.subscription?.plan === PLAN_TIERS.PRO ? cafe.promotions || [] : [];
+    const ratingStats = byCafeId[cafe.id] || {
+      avgRating: null,
+      avgServingRating: null,
+      reviewCount: cafe._count?.reviews ?? 0,
+      isBestChefOfMonth: false,
+    };
+
+    const publicCafe = toPublicCafe(cafe);
 
     return {
-      ...toPublicCafe(cafe),
+      ...publicCafe,
+      has3dScene: Boolean(publicCafe.scene),
       foodCount: cafe._count?.foods ?? 0,
-      reviewCount: cafe._count?.reviews ?? 0,
+      reviewCount: ratingStats.reviewCount,
+      avgRating: ratingStats.avgRating,
+      avgServingRating: ratingStats.avgServingRating,
+      isBestChefOfMonth: ratingStats.isBestChefOfMonth,
       isOpenNow: isCafeOpenNow(cafe),
+      cutoffStatus: getCutoffStatus(cafe),
       distanceKm,
       activePromotion: activePromotions[0]
         ? {
@@ -237,11 +255,27 @@ async function buildCafeProfile(cafe) {
   const activePromotions =
     cafe.subscription?.plan === PLAN_TIERS.PRO ? cafe.promotions || [] : [];
 
+  const [{ byCafeId }, orderQuotaReached] = await Promise.all([
+    reviewService.getCafeRatingStats(),
+    subscriptionService.isCafeOrderQuotaReached(cafe.id),
+  ]);
+  const ratingStats = byCafeId[cafe.id] || {
+    avgRating: null,
+    avgServingRating: null,
+    reviewCount: cafe._count?.reviews ?? 0,
+    isBestChefOfMonth: false,
+  };
+
   return {
     cafe: {
       ...toPublicCafe(cafe),
-      reviewCount: cafe._count?.reviews ?? 0,
+      reviewCount: ratingStats.reviewCount,
+      avgRating: ratingStats.avgRating,
+      avgServingRating: ratingStats.avgServingRating,
+      isBestChefOfMonth: ratingStats.isBestChefOfMonth,
       isOpenNow: isCafeOpenNow(cafe),
+      cutoffStatus: getCutoffStatus(cafe),
+      orderQuotaReached,
       activePromotions: activePromotions.map((p) => ({
         id: p.id,
         code: p.code,
@@ -294,21 +328,37 @@ async function getCafeProfileBySlug(slug) {
   return buildCafeProfile(cafe);
 }
 
+function toMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
 function isCafeOpenNow(cafe) {
   if (!cafe.openingTime || !cafe.closingTime) return null;
 
   const now = new Date();
   const current = now.getHours() * 60 + now.getMinutes();
 
-  const toMinutes = (hhmm) => {
-    const [h, m] = hhmm.split(':').map(Number);
-    return h * 60 + m;
-  };
-
   const open = toMinutes(cafe.openingTime);
   const close = toMinutes(cafe.closingTime);
 
   return close > open ? current >= open && current < close : current >= open || current < close;
+}
+
+function getCutoffStatus(cafe) {
+  const cutoffTime = cafe?.cutoffTime || null;
+  if (!cutoffTime || !/^\d{2}:\d{2}$/.test(cutoffTime)) {
+    return { cutoffTime: null, isAfterCutoff: false, minutesRemaining: null };
+  }
+  const now = new Date();
+  const current = now.getHours() * 60 + now.getMinutes();
+  const cutoff = toMinutes(cutoffTime);
+  const diff = cutoff - current;
+  return {
+    cutoffTime,
+    isAfterCutoff: diff <= 0,
+    minutesRemaining: Math.max(0, diff),
+  };
 }
 
 module.exports = {
@@ -317,4 +367,5 @@ module.exports = {
   getCafeProfile,
   getCafeProfileBySlug,
   isCafeOpenNow,
+  getCutoffStatus,
 };

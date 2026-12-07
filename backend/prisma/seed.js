@@ -61,6 +61,23 @@ async function main() {
         'Freshly cooked homestyle chicken biryani, paneer curries, and cardamom kheer made in small daily batches.',
       cuisineTags: 'Biryani, Pakistani, Desserts',
       awningColor: '#C84B31',
+      popupNote: "Only 8 Biryani plates left for today's lunch batch — hurry up!",
+      popupNoteUpdatedAt: now,
+      sceneConfig: JSON.stringify({
+        enabled: true,
+        theme: 'PARISIAN_AWNING',
+        skyMood: 'GOLDEN_HOUR',
+        signSubtitle: 'Biryani & Homestyle Karahi',
+        decorations: [
+          { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+          { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+          { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1 },
+          { id: 'dec-4', type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: 'FRESH BIRYANI' },
+          { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1 },
+          { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, label: 'HOT & FRESH' },
+          { id: 'dec-7', type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1 },
+        ],
+      }),
       bannerImageUrl: '/assets/images/cafe_kitchen_banner_1796123131707.jpg',
       locationText: 'Gulberg III, Lahore',
       latitude: 31.5102,
@@ -178,6 +195,42 @@ async function main() {
           create: [{ foodId: f1.id, quantity: 2, unitPrice: 450, lineTotal: 900 }],
         },
       },
+    });
+
+    await prisma.review.create({
+      data: {
+        customerId: hira.id,
+        cafeId: cafe1.id,
+        foodId: f1.id,
+        rating: 5,
+        servingRating: 5,
+        comment:
+          'Rich homemade saffron aroma, generous portion, and warm neat tiffin serving.',
+      },
+    });
+  }
+
+  const existingFeedback = await prisma.appFeedback.count();
+  if (existingFeedback === 0) {
+    await prisma.appFeedback.createMany({
+      data: [
+        {
+          userId: hira.id,
+          userRole: 'CUSTOMER',
+          category: 'PRAISE',
+          rating: 5,
+          message: 'Love seeing the live simmering pot tracker and neighborhood home cooks!',
+          status: 'REVIEWED',
+        },
+        {
+          userId: sana.id,
+          userRole: 'CAFE_OWNER',
+          category: 'FEATURE_REQUEST',
+          rating: 5,
+          message: 'Please add a one-click button to swap daily specials like Biryani and Chowmein.',
+          status: 'PLANNED',
+        },
+      ],
     });
   }
 

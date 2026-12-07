@@ -4,6 +4,7 @@ const upgradePlanSchema = z.object({
   params: z.object({ cafeId: z.string().uuid('Invalid café id') }),
   body: z.object({
     plan: z.enum(['FREE', 'BASIC', 'PRO']),
+    billingCycle: z.enum(['MONTHLY', 'YEARLY']).optional().default('MONTHLY'),
     paymentMethod: z.string().trim().max(60).optional().default('MOCK_CARD'),
     cardLast4: z
       .string()

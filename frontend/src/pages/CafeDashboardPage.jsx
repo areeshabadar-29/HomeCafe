@@ -1,67 +1,197 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useCafe from '../hooks/useCafe';
+import { useOwnerSidebar } from '../context/OwnerSidebarContext.jsx';
+import cafeApi from '../api/cafe.api';
+import menuApi from '../api/menu.api';
 import orderApi from '../api/order.api';
 import subscriptionApi from '../api/subscription.api';
 import CafeForm from '../components/cafe/CafeForm.jsx';
+import CafeDecoratorStudio from '../components/cafe/CafeDecoratorStudio.jsx';
+import OwnerSidebar from '../components/cafe/OwnerSidebar.jsx';
+import ShareCafePanel from '../components/cafe/ShareCafePanel.jsx';
+import OnboardingChecklist from '../components/cafe/OnboardingChecklist.jsx';
+import OwnerReviewsPanel from '../components/cafe/OwnerReviewsPanel.jsx';
+import FoodForm from '../components/food/FoodForm.jsx';
+import FoodCard from '../components/food/FoodCard.jsx';
+import OwnerOrderBoard from '../components/order/OwnerOrderBoard.jsx';
+import KitchenPrepList from '../components/order/KitchenPrepList.jsx';
+import PlanMeter from '../components/subscription/PlanMeter.jsx';
+import SubscriptionCheckoutModal from '../components/subscription/SubscriptionCheckoutModal.jsx';
+import { playNewOrderChime } from '../utils/kitchenAudio';
 import { formatCurrency, formatDate } from '../utils/format';
 
-function formatClock(iso) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-}
+const SECTION_ROUTES = {
+  rail: '/owner/orders',
+  menu: '/owner/menu',
+  studio: '/owner/studio',
+  analytics: '/owner/analytics',
+  reviews: '/owner/reviews',
+  subscription: '/owner/subscription',
+  settings: '/owner/settings',
+};
 
-function summarizeOrderItems(items = []) {
-  return items.map((i) => `${i.quantity} ${i.name || 'Dish'}`).join(', ');
-}
+const TIER_RANK = { FREE: 0, BASIC: 1, PRO: 2 };
 
-function CafeDashboardPage() {
-  const { cafe, hasCafe, loading, updateCafe, setActiveState } = useCafe();
+const QUICK_POPUP_TEMPLATES = [
+  'Only a few biryani plates left today — hurry up before we sell out!',
+  'Fresh batch just came off the stove! Order now while it is piping hot.',
+  'Today’s special menu is live — Chowmein & Chicken Karahi available now.',
+];
 
-  const [tab, setTab] = useState('rail'); // 'rail' | 'analytics' | 'subscription' | 'settings'
+function CafeDashboardPage({ section = 'rail' }) {
+  const { cafe, hasCafe, loading, loadMyCafe, updateCafe, setActiveState } = useCafe();
+  const { collapsed } = useOwnerSidebar();
+  const navigate = useNavigate();
+
+  const tab = section;
+  const navigateTab = useCallback(
+    (nextSection) => {
+      navigate(SECTION_ROUTES[nextSection] || '/owner/orders');
+    },
+    [navigate]
+  );
+
+  const [chartRange, setChartRange] = useState('daily'); // 'daily' | 'weekly'
   const [orders, setOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [subData, setSubData] = useState(null);
   const [promotions, setPromotions] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [foods, setFoods] = useState([]);
+  const [reviewsData, setReviewsData] = useState(null);
+
+  const [popupDraft, setPopupDraft] = useState('');
+  const [savingPopup, setSavingPopup] = useState(false);
+
+  const [addingFood, setAddingFood] = useState(false);
+  const [editingFood, setEditingFood] = useState(null);
+
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const [promoForm, setPromoForm] = useState({ code: '', title: '', discountPercent: '15' });
-  const [cardLast4, setCardLast4] = useState('4242');
-  const [upgradingTier, setUpgradingTier] = useState(null);
+  const [billingCycle, setBillingCycle] = useState('MONTHLY'); // 'MONTHLY' | 'YEARLY'
+  const [checkoutPlan, setCheckoutPlan] = useState(null);
+  const [checkoutProcessing, setCheckoutProcessing] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+
+  // Phase 3: New-order sound + screen flash, quick kitchen controls & reset stock
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [flashActive, setFlashActive] = useState(false);
+  const [newOrderBanner, setNewOrderBanner] = useState('');
+  const [newlyArrivedIds, setNewlyArrivedIds] = useState([]);
+  const [togglingPause, setTogglingPause] = useState(false);
+  const [resettingStock, setResettingStock] = useState(false);
+  const [quickCutoff, setQuickCutoff] = useState('');
+  const [quickPickup, setQuickPickup] = useState(true);
+  const [quickDelivery, setQuickDelivery] = useState(false);
+  const [savingQuickSettings, setSavingQuickSettings] = useState(false);
+
+  const knownOrderIdsRef = useRef(null);
+  const flashTimerRef = useRef(null);
 
   const cafeId = cafe?.id;
+
+  useEffect(() => {
+    setPopupDraft(cafe?.popupNote || '');
+  }, [cafe?.popupNote]);
+
+  useEffect(() => {
+    if (!cafe) return;
+    setQuickCutoff(cafe.cutoffTime || '');
+    setQuickPickup(Boolean(cafe.supportsPickup));
+    setQuickDelivery(Boolean(cafe.supportsDelivery));
+  }, [cafe]);
+
+  const triggerNewOrderAlert = useCallback(
+    (incomingOrders) => {
+      if (soundEnabled) {
+        playNewOrderChime();
+      }
+      setFlashActive(true);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setFlashActive(false), 2600);
+
+      const latest = incomingOrders[0];
+      setNewOrderBanner(
+        incomingOrders.length === 1
+          ? `New order #${latest.orderNumber} arrived from ${latest.customer?.name || 'a customer'}!`
+          : `${incomingOrders.length} new orders just arrived!`
+      );
+
+      const newIds = incomingOrders.map((o) => o.id);
+      setNewlyArrivedIds((prev) => [...new Set([...prev, ...newIds])]);
+      setTimeout(() => {
+        setNewlyArrivedIds((prev) => prev.filter((id) => !newIds.includes(id)));
+      }, 10000);
+    },
+    [soundEnabled]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   const loadDashboardData = useCallback(async () => {
     if (!cafeId) return;
     setError('');
     try {
-      const [loadedOrders, loadedAnalytics, loadedSub, loadedPromos] = await Promise.all([
-        orderApi.listCafeOrders(cafeId),
-        orderApi.getCafeAnalytics(cafeId),
-        subscriptionApi.getSubscription(cafeId),
-        subscriptionApi.listPromotions(cafeId),
-      ]);
+      const [loadedOrders, loadedAnalytics, loadedSub, loadedPromos, loadedCategories, loadedFoods, loadedReviews] =
+        await Promise.all([
+          orderApi.listCafeOrders(cafeId),
+          orderApi.getCafeAnalytics(cafeId),
+          subscriptionApi.getSubscription(cafeId),
+          subscriptionApi.listPromotions(cafeId),
+          menuApi.listCategories(cafeId),
+          menuApi.listOwnerFoods(cafeId),
+          cafeApi.getOwnerCafeReviews(cafeId).catch(() => null),
+        ]);
+
+      if (knownOrderIdsRef.current === null) {
+        knownOrderIdsRef.current = new Set(loadedOrders.map((o) => o.id));
+      } else {
+        const freshlyPlaced = loadedOrders.filter(
+          (o) =>
+            !knownOrderIdsRef.current.has(o.id) &&
+            (o.status === 'PLACED' || o.status === 'ACCEPTED')
+        );
+        for (const o of loadedOrders) {
+          knownOrderIdsRef.current.add(o.id);
+        }
+        if (freshlyPlaced.length > 0) {
+          triggerNewOrderAlert(freshlyPlaced);
+        }
+      }
+
       setOrders(loadedOrders);
       setAnalytics(loadedAnalytics);
       setSubData(loadedSub);
       setPromotions(loadedPromos);
+      setCategories(loadedCategories);
+      setFoods(loadedFoods);
+      if (loadedReviews) {
+        setReviewsData(loadedReviews);
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load kitchen operations.');
     }
-  }, [cafeId]);
+  }, [cafeId, triggerNewOrderAlert]);
 
   useEffect(() => {
+    knownOrderIdsRef.current = null;
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Poll incoming orders every 12s while on the Order Rail tab
+  // Poll incoming orders every 5s while on the Order Rail tab
   useEffect(() => {
     if (!cafeId || tab !== 'rail') return;
     const timer = setInterval(() => {
       loadDashboardData();
-    }, 12000);
+    }, 5000);
     return () => clearInterval(timer);
   }, [cafeId, tab, loadDashboardData]);
 
@@ -83,23 +213,143 @@ function CafeDashboardPage() {
     }
   }
 
-  async function handleUpgradePlan(planTier) {
-    setUpgradingTier(planTier);
+  async function handleSavePopupNote(e) {
+    e.preventDefault();
+    setSavingPopup(true);
+    setError('');
+    setNotice('');
+    try {
+      await cafeApi.setPopupNote(cafeId, popupDraft);
+      await loadMyCafe();
+      setNotice(
+        popupDraft.trim()
+          ? 'Customer popup note saved! Visitors opening your menu will see it right away.'
+          : 'Customer popup note cleared.'
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update popup note.');
+    } finally {
+      setSavingPopup(false);
+    }
+  }
+
+  async function handleClearPopupNote() {
+    setSavingPopup(true);
+    setError('');
+    setNotice('');
+    try {
+      await cafeApi.setPopupNote(cafeId, null);
+      setPopupDraft('');
+      await loadMyCafe();
+      setNotice('Customer popup note cleared.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not clear popup note.');
+    } finally {
+      setSavingPopup(false);
+    }
+  }
+
+  async function handleCreateFood(fields) {
+    await menuApi.createFood(cafeId, fields);
+    setAddingFood(false);
+    const freshFoods = await menuApi.listOwnerFoods(cafeId);
+    setFoods(freshFoods);
+    setNotice('New dish added to today’s menu.');
+  }
+
+  async function handleUpdateFood(fields) {
+    await menuApi.updateFood(cafeId, editingFood.id, fields);
+    setEditingFood(null);
+    const freshFoods = await menuApi.listOwnerFoods(cafeId);
+    setFoods(freshFoods);
+    setNotice('Dish updated on your menu.');
+  }
+
+  async function handleToggleFoodEnabled(food) {
+    try {
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update dish visibility.');
+    }
+  }
+
+  async function handleFoodQuantityChange(foodId, quantity) {
+    try {
+      const updated = await menuApi.setFoodQuantity(cafeId, foodId, quantity);
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update daily stock.');
+    }
+  }
+
+  async function handleDeleteFood(food) {
+    try {
+      const result = await menuApi.deleteFood(cafeId, food.id);
+      if (result.deleted) {
+        setFoods((prev) => prev.filter((f) => f.id !== food.id));
+      } else {
+        setFoods((prev) => prev.map((f) => (f.id === result.food.id ? result.food : f)));
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not remove dish.');
+    }
+  }
+
+  function openCheckoutForTier(tier, { switchToSubTab = false } = {}) {
+    const target = (subData?.catalog || []).find((p) => p.tier === tier);
+    if (switchToSubTab) {
+      navigateTab('subscription');
+    }
+    if (target) {
+      setCheckoutError('');
+      setCheckoutPlan(target);
+    } else {
+      navigateTab('subscription');
+    }
+  }
+
+  async function handleConfirmSubscriptionChange({
+    plan: planTier,
+    billingCycle: selectedCycle,
+    paymentMethod,
+    cardLast4,
+  }) {
+    setCheckoutProcessing(true);
+    setCheckoutError('');
     setError('');
     setNotice('');
     try {
       const fresh = await subscriptionApi.upgradeSubscription(cafeId, {
         plan: planTier,
-        paymentMethod: `MOCK_CARD_${cardLast4 || '4242'}`,
+        billingCycle: selectedCycle,
+        paymentMethod,
+        ...(cardLast4 ? { cardLast4 } : {}),
       });
       setSubData(fresh);
-      const freshAnalytics = await orderApi.getCafeAnalytics(cafeId);
+      setBillingCycle(fresh.subscription?.billingCycle || selectedCycle || 'MONTHLY');
+      const [freshAnalytics] = await Promise.all([
+        orderApi.getCafeAnalytics(cafeId),
+        loadMyCafe(),
+      ]);
       setAnalytics(freshAnalytics);
-      setNotice(`Subscription updated to ${fresh.planInfo.name}.`);
+      setCheckoutPlan(null);
+      setNotice(
+        planTier === 'FREE'
+          ? 'Subscription switched to the Free plan (30 orders/month limit).'
+          : `Subscription updated to ${fresh.planInfo.name} (${
+              fresh.subscription?.billingCycle === 'YEARLY' ? 'Yearly' : 'Monthly'
+            }).`
+      );
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not change subscription plan.');
+      const msg =
+        err.response?.data?.details?.[0]?.message ||
+        err.response?.data?.message ||
+        'Could not change subscription plan.';
+      setCheckoutError(msg);
+      setError(msg);
     } finally {
-      setUpgradingTier(null);
+      setCheckoutProcessing(false);
     }
   }
 
@@ -144,100 +394,172 @@ function CafeDashboardPage() {
     setNotice('Kitchen settings updated.');
   }
 
-  const newOrders = orders.filter((o) => o.status === 'PLACED' || o.status === 'ACCEPTED');
-  const cookingOrders = orders.filter((o) => o.status === 'COOKING');
-  const readyOrders = orders.filter((o) => o.status === 'READY');
-  const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
-  const closedOrders = orders.filter(
-    (o) => o.status === 'REJECTED' || o.status === 'CANCELLED'
-  );
+  async function handleTogglePauseOrders() {
+    setTogglingPause(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await setActiveState(cafe.id, !cafe.isActive);
+      setNotice(
+        updated.isActive
+          ? 'Kitchen reopened — accepting customer orders.'
+          : 'All orders paused — customers cannot place new orders until you reopen.'
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update kitchen order status.');
+    } finally {
+      setTogglingPause(false);
+    }
+  }
 
+  async function handleResetDailyStock() {
+    setResettingStock(true);
+    setError('');
+    setNotice('');
+    try {
+      const refreshedFoods = await menuApi.resetDailyStock(cafeId);
+      setFoods(refreshedFoods);
+      setNotice('Daily stock restored to each dish’s daily capacity.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not reset daily stock.');
+    } finally {
+      setResettingStock(false);
+    }
+  }
+
+  async function handleQuickControlsSave(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!quickPickup && !quickDelivery) {
+      setError('Keep at least one of Pickup or Delivery enabled.');
+      return;
+    }
+    setSavingQuickSettings(true);
+    try {
+      await updateCafe(cafe.id, {
+        cutoffTime: quickCutoff || null,
+        supportsPickup: quickPickup,
+        supportsDelivery: quickDelivery,
+      });
+      setNotice('Cutoff time and pickup/delivery settings saved.');
+    } catch (err) {
+      const details = err.response?.data?.details;
+      setError(details?.[0]?.message || err.response?.data?.message || 'Could not save settings.');
+    } finally {
+      setSavingQuickSettings(false);
+    }
+  }
+
+  function handleTestBell() {
+    playNewOrderChime();
+    setFlashActive(true);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => setFlashActive(false), 1800);
+  }
+
+  const reviewSummary = reviewsData?.summary || null;
   const planTier = subData?.subscription?.plan || cafe.plan || 'FREE';
   const planName = subData?.planInfo?.name || `${planTier} plan`;
   const usage = subData?.usage || analytics?.usage;
-  const maxDailySale = Math.max(
-    1,
-    ...((analytics?.dailyRevenue || []).map((d) => d.sales) || [1])
-  );
+  const newOrdersCount = orders.filter(
+    (o) => o.status === 'PLACED' || o.status === 'ACCEPTED'
+  ).length;
+  const activeChartSeries =
+    chartRange === 'weekly'
+      ? analytics?.weeklyRevenue || []
+      : analytics?.dailyRevenue || [];
+  const maxChartSale = Math.max(1, ...activeChartSeries.map((d) => d.sales || 0));
 
   return (
-    <div className="container storefront">
-      {cafe.status === 'SUSPENDED' && (
-        <div className="alert-banner alert-banner--danger" role="alert">
-          Your kitchen is currently suspended by platform administration. Orders and menu edits are
-          paused.
-        </div>
-      )}
+    <div className={`owner-shell ${collapsed ? 'owner-shell--collapsed' : ''}`}>
+      <OwnerSidebar
+        cafe={cafe}
+        newOrdersCount={newOrdersCount}
+        reviewCount={reviewsData?.reviews?.length ?? 0}
+        planTier={planTier}
+        usage={usage}
+        onUpgradeClick={() =>
+          openCheckoutForTier(planTier === 'FREE' ? 'BASIC' : 'PRO', { switchToSubTab: true })
+        }
+      />
 
-      {/* Owner Header */}
-      <header className="owner-header">
-        <div>
-          <p className="cafe-card__meta">
-            Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
-            {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
-          </p>
-          <h1>{cafe.name}</h1>
-          <p className="cafe-card__meta">
-            Public link:{' '}
-            <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
-              /cafe/{cafe.slug}
-            </Link>
-          </p>
-        </div>
+      <div className="owner-shell__main">
+        <div className="owner-shell__content storefront">
+          {cafe.status === 'SUSPENDED' && (
+            <div className="alert-banner alert-banner--danger" role="alert">
+              Your kitchen is currently suspended by platform administration. Orders and menu edits
+              are paused.
+            </div>
+          )}
 
-        <div className="owner-header__actions">
-          <Link to="/cafe/menu" className="btn-primary">
-            Menu &amp; stock
-          </Link>
-          <button
-            type="button"
-            className="button--secondary"
-            onClick={() => setActiveState(cafe.id, !cafe.isActive)}
-          >
-            {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
-          </button>
-        </div>
-      </header>
+          {/* Owner Header */}
+          <header className="owner-header">
+            <div>
+              <p className="cafe-card__meta">
+                Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
+                {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
+                {reviewSummary?.avgRating
+                  ? ` · ★ ${reviewSummary.avgRating} (${reviewSummary.reviewCount} reviews) · ★ ${
+                      reviewSummary.avgServingRating ?? reviewSummary.avgRating
+                    } serving`
+                  : ''}
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <h1>{cafe.name}</h1>
+                {reviewSummary?.isBestChefOfMonth && (
+                  <span className="best-chef-pill">
+                    <span aria-hidden="true">★</span> Best Chef of the Month
+                  </span>
+                )}
+              </div>
+              <p className="cafe-card__meta">
+                Public link:{' '}
+                <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
+                  /cafe/{cafe.slug}
+                </Link>{' '}
+                ·{' '}
+                <Link to="/feedback" className="text-link">
+                  App feedback &amp; requests
+                </Link>
+              </p>
+            </div>
 
-      {/* Dashboard Tabs */}
-      <div className="dashboard-tabs" role="tablist" aria-label="Owner workspace sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'rail'}
-          className={`dashboard-tab ${tab === 'rail' ? 'dashboard-tab--active' : ''}`}
-          onClick={() => setTab('rail')}
-        >
-          Order rail
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'analytics'}
-          className={`dashboard-tab ${tab === 'analytics' ? 'dashboard-tab--active' : ''}`}
-          onClick={() => setTab('analytics')}
-        >
-          Analytics &amp; promos
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'subscription'}
-          className={`dashboard-tab ${tab === 'subscription' ? 'dashboard-tab--active' : ''}`}
-          onClick={() => setTab('subscription')}
-        >
-          Subscription ({planTier})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'settings'}
-          className={`dashboard-tab ${tab === 'settings' ? 'dashboard-tab--active' : ''}`}
-          onClick={() => setTab('settings')}
-        >
-          Settings
-        </button>
-      </div>
+            <div className="owner-header__actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => navigateTab('menu')}
+              >
+                Edit daily menu ({foods.length})
+              </button>
+              <button
+                type="button"
+                className="button--secondary"
+                onClick={() => navigateTab('reviews')}
+              >
+                Share &amp; QR
+              </button>
+              <Link to="/cafe/menu" className="button--secondary">
+                Categories &amp; full menu
+              </Link>
+              <button
+                type="button"
+                className="button--secondary"
+                onClick={() => setActiveState(cafe.id, !cafe.isActive)}
+              >
+                {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
+              </button>
+            </div>
+          </header>
+
+          {/* Onboarding Checklist with SVG Progress Ring (visible on every section until complete) */}
+          <OnboardingChecklist
+            cafe={cafe}
+            foods={foods}
+            onNavigateTab={navigateTab}
+            onReopenKitchen={handleTogglePauseOrders}
+          />
 
       {error && (
         <p role="alert" className="form-error">
@@ -246,173 +568,392 @@ function CafeDashboardPage() {
       )}
       {notice && <p className="form-notice">{notice}</p>}
 
-      {/* TAB 1: DARK FOREST-GREEN ORDER RAIL */}
+      {/* Quick Popup Notice Strip visible on Order Rail too */}
       {tab === 'rail' && (
-        <section className="order-rail">
-          <div className="order-rail__header">
+        <section className="panel-card popup-editor-inline" style={{ marginBottom: '1rem' }}>
+          <div className="section-header">
             <div>
-              <h2>Order rail</h2>
-              <p>{cafe.name} · Live kitchen queue</p>
+              <h2 style={{ margin: 0 }}>Customer popup note</h2>
+              <p className="cafe-card__meta">
+                Appears automatically in a popup when customers open your kitchen or menu (great
+                for &ldquo;only 5 biryani plates left — hurry up!&rdquo;).
+              </p>
             </div>
-            <div className="order-rail__stats">
-              <div className="rail-stat">
-                <span>Orders today:</span>
-                <strong className="tabular-nums">{analytics?.today?.orderCount ?? 0}</strong>
-              </div>
-              <div className="rail-stat">
-                <span>Sales:</span>
-                <strong className="tabular-nums">
-                  {formatCurrency(analytics?.today?.sales ?? 0)}
-                </strong>
-              </div>
+            {cafe.popupNote && (
               <button
                 type="button"
-                className="rail-plan-btn"
-                onClick={() => setTab('subscription')}
+                className="button--secondary btn-compact"
+                disabled={savingPopup}
+                onClick={handleClearPopupNote}
               >
-                {planName} plan
+                Clear note
               </button>
-              <button type="button" className="rail-refresh-btn" onClick={loadDashboardData}>
-                Refresh
+            )}
+          </div>
+          <form onSubmit={handleSavePopupNote} className="popup-editor__form">
+            <input
+              aria-label="Customer popup notice"
+              maxLength={500}
+              placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
+              value={popupDraft}
+              onChange={(e) => setPopupDraft(e.target.value)}
+            />
+            <button type="submit" disabled={savingPopup} className="btn-forest">
+              {savingPopup ? 'Saving…' : 'Publish popup note'}
+            </button>
+          </form>
+          <div className="popup-editor__templates">
+            {QUICK_POPUP_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl}
+                type="button"
+                className="button--secondary btn-compact"
+                onClick={() => setPopupDraft(tpl)}
+              >
+                {tpl}
               </button>
-            </div>
+            ))}
           </div>
-
-          <div className="order-rail__divider" />
-
-          <div className="order-rail__columns">
-            {/* Column 1: New */}
-            <div className="rail-col">
-              <h3 className="tabular-nums">New ({newOrders.length})</h3>
-              {newOrders.length === 0 && <p className="rail-empty">No incoming orders</p>}
-              {newOrders.map((o) => (
-                <article key={o.id} className="rail-card">
-                  <div className="rail-card__accent" />
-                  <div className="rail-card__body">
-                    <div className="rail-card__top">
-                      <strong className="tabular-nums">
-                        #{o.orderNumber} {o.customer?.name || 'Customer'}
-                      </strong>
-                      <span className="tabular-nums">{formatClock(o.createdAt)}</span>
-                    </div>
-                    <p className="rail-card__items">{summarizeOrderItems(o.items)}</p>
-                    {o.fulfillmentType === 'DELIVERY' && o.deliveryAddress && (
-                      <p className="rail-card__meta">Delivery: {o.deliveryAddress}</p>
-                    )}
-                    <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
-                    <div className="rail-card__actions">
-                      <button
-                        type="button"
-                        className="rail-btn-primary"
-                        disabled={busyId === o.id}
-                        onClick={() => handleOrderTransition(o.id, 'COOKING')}
-                      >
-                        Accept and cook
-                      </button>
-                      <button
-                        type="button"
-                        className="rail-btn-reject"
-                        disabled={busyId === o.id}
-                        onClick={() => handleOrderTransition(o.id, 'REJECTED')}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {/* Column 2: Cooking */}
-            <div className="rail-col">
-              <h3 className="tabular-nums">Cooking ({cookingOrders.length})</h3>
-              {cookingOrders.length === 0 && <p className="rail-empty">Nothing on the stove</p>}
-              {cookingOrders.map((o) => (
-                <article key={o.id} className="rail-card">
-                  <div className="rail-card__accent" />
-                  <div className="rail-card__body">
-                    <div className="rail-card__top">
-                      <strong className="tabular-nums">
-                        #{o.orderNumber} {o.customer?.name || 'Customer'}
-                      </strong>
-                      <span className="tabular-nums">{formatClock(o.createdAt)}</span>
-                    </div>
-                    <p className="rail-card__items">{summarizeOrderItems(o.items)}</p>
-                    <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
-                    <div className="rail-card__actions">
-                      <button
-                        type="button"
-                        className="rail-btn-primary"
-                        disabled={busyId === o.id}
-                        onClick={() => handleOrderTransition(o.id, 'READY')}
-                      >
-                        Mark ready
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {/* Column 3: Ready */}
-            <div className="rail-col">
-              <h3 className="tabular-nums">Ready ({readyOrders.length})</h3>
-              {readyOrders.length === 0 && <p className="rail-empty">No orders waiting</p>}
-              {readyOrders.map((o) => (
-                <article key={o.id} className="rail-card">
-                  <div className="rail-card__accent" />
-                  <div className="rail-card__body">
-                    <div className="rail-card__top">
-                      <strong className="tabular-nums">
-                        #{o.orderNumber} {o.customer?.name || 'Customer'}
-                      </strong>
-                      <span className="tabular-nums">{formatClock(o.createdAt)}</span>
-                    </div>
-                    <p className="rail-card__items">{summarizeOrderItems(o.items)}</p>
-                    <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
-                    <div className="rail-card__actions">
-                      <button
-                        type="button"
-                        className="rail-btn-primary"
-                        disabled={busyId === o.id}
-                        onClick={() => handleOrderTransition(o.id, 'DELIVERED')}
-                      >
-                        Mark delivered
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {/* Column 4: Delivered */}
-            <div className="rail-col">
-              <h3 className="tabular-nums">Delivered ({deliveredOrders.length})</h3>
-              {deliveredOrders.length === 0 && <p className="rail-empty">None completed yet</p>}
-              {deliveredOrders.slice(0, 8).map((o) => (
-                <article key={o.id} className="rail-card">
-                  <div className="rail-card__accent" />
-                  <div className="rail-card__body">
-                    <div className="rail-card__top">
-                      <strong className="tabular-nums">
-                        #{o.orderNumber} {o.customer?.name || 'Customer'}
-                      </strong>
-                      <span className="tabular-nums">{formatClock(o.createdAt)}</span>
-                    </div>
-                    <p className="rail-card__items">{summarizeOrderItems(o.items)}</p>
-                    <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-
-          {closedOrders.length > 0 && (
-            <p className="rail-closed-note tabular-nums">
-              Rejected / Cancelled orders on record: {closedOrders.length}
-            </p>
-          )}
         </section>
+      )}
+
+      {/* TAB 1: DRAG-AND-DROP ORDER BOARD, PREP LIST & QUICK KITCHEN TOOLS */}
+      {tab === 'rail' && (
+        <div className="kitchen-ops-stack">
+          <PlanMeter
+            usage={usage}
+            planName={planName}
+            compact
+            onUpgradeClick={() => openCheckoutForTier(planTier === 'FREE' ? 'BASIC' : 'PRO', { switchToSubTab: true })}
+          />
+
+          {!cafe.isActive && (
+            <div className="alert-banner alert-banner--danger" role="status">
+              All orders are currently paused. Flip the &ldquo;All orders paused&rdquo; switch below
+              when you are ready to accept new orders again.
+            </div>
+          )}
+
+          <OwnerOrderBoard
+            cafe={cafe}
+            orders={orders}
+            analytics={analytics}
+            planName={planName}
+            busyId={busyId}
+            onTransitionOrder={handleOrderTransition}
+            onRefresh={loadDashboardData}
+            onOpenSubscription={() => navigateTab('subscription')}
+            onTogglePauseOrders={handleTogglePauseOrders}
+            togglingPause={togglingPause}
+            soundEnabled={soundEnabled}
+            onToggleSound={() => setSoundEnabled((prev) => !prev)}
+            onTestSound={handleTestBell}
+            flashActive={flashActive}
+            newOrderBanner={newOrderBanner}
+            onDismissNewOrderBanner={() => setNewOrderBanner('')}
+            newlyArrivedIds={newlyArrivedIds}
+          />
+
+          <KitchenPrepList orders={orders} />
+
+          {/* Quick Stock Controls & Kitchen Settings */}
+          <div className="kitchen-tools-grid">
+            <section className="panel-card" aria-labelledby="quick-stock-heading">
+              <div className="section-header">
+                <div>
+                  <h2 id="quick-stock-heading" style={{ margin: 0 }}>
+                    Quick dish stock &amp; sold-out
+                  </h2>
+                  <p className="cafe-card__meta">
+                    Adjust plates remaining live or mark a dish sold out in one tap.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-forest btn-compact"
+                  disabled={resettingStock || foods.length === 0}
+                  onClick={handleResetDailyStock}
+                >
+                  {resettingStock ? 'Resetting…' : 'Reset daily stock'}
+                </button>
+              </div>
+
+              {foods.length === 0 ? (
+                <p className="cafe-card__meta" style={{ marginTop: '0.75rem' }}>
+                  No dishes added yet.{' '}
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => navigateTab('menu')}
+                  >
+                    Add dishes on your daily menu
+                  </button>
+                  .
+                </p>
+              ) : (
+                <ul className="quick-stock-list">
+                  {foods.map((food) => {
+                    const qty = Number(food.availableQuantity ?? 0);
+                    const restockQty =
+                      Number(food.dailyCapacity || 0) > 0 ? Number(food.dailyCapacity) : 10;
+                    return (
+                      <li key={food.id} className="quick-stock-row">
+                        <div className="quick-stock-row__info">
+                          <strong>{food.name}</strong>
+                          <span className="cafe-card__meta tabular-nums">
+                            {qty === 0 ? 'Sold out' : `${qty} left`}
+                            {food.dailyCapacity > 0 ? ` / ${food.dailyCapacity} cap` : ''}
+                          </span>
+                        </div>
+                        <div className="quick-stock-row__controls">
+                          <button
+                            type="button"
+                            className="button--secondary stock-stepper__btn"
+                            aria-label={`Decrease ${food.name} stock`}
+                            disabled={qty <= 0}
+                            onClick={() => handleFoodQuantityChange(food.id, Math.max(0, qty - 1))}
+                          >
+                            −
+                          </button>
+                          <span className="quick-stock-row__qty tabular-nums">{qty}</span>
+                          <button
+                            type="button"
+                            className="button--secondary stock-stepper__btn"
+                            aria-label={`Increase ${food.name} stock`}
+                            onClick={() => handleFoodQuantityChange(food.id, qty + 1)}
+                          >
+                            +
+                          </button>
+                          {qty > 0 ? (
+                            <button
+                              type="button"
+                              className="button--danger btn-compact"
+                              onClick={() => handleFoodQuantityChange(food.id, 0)}
+                            >
+                              Sold out
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-forest btn-compact"
+                              onClick={() => handleFoodQuantityChange(food.id, restockQty)}
+                            >
+                              Restock ({restockQty})
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="panel-card" aria-labelledby="quick-settings-heading">
+              <h2 id="quick-settings-heading" style={{ marginTop: 0 }}>
+                Cutoff &amp; fulfillment settings
+              </h2>
+              <p className="cafe-card__meta">
+                Update today&apos;s order cutoff or switch Pickup and Delivery without leaving the
+                kitchen board.
+              </p>
+
+              <form onSubmit={handleQuickControlsSave} className="quick-controls-form">
+                <div>
+                  <label htmlFor="quick-cutoff">Order cutoff time (daily)</label>
+                  <input
+                    id="quick-cutoff"
+                    type="time"
+                    value={quickCutoff}
+                    onChange={(e) => setQuickCutoff(e.target.value)}
+                  />
+                </div>
+
+                <fieldset className="quick-controls-checks">
+                  <legend>Fulfillment options</legend>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={quickPickup}
+                      onChange={(e) => setQuickPickup(e.target.checked)}
+                    />{' '}
+                    Pickup from kitchen
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={quickDelivery}
+                      onChange={(e) => setQuickDelivery(e.target.checked)}
+                    />{' '}
+                    Local delivery
+                  </label>
+                </fieldset>
+
+                <button
+                  type="submit"
+                  className="btn-forest"
+                  disabled={savingQuickSettings}
+                >
+                  {savingQuickSettings ? 'Saving…' : 'Save cutoff & options'}
+                </button>
+              </form>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1B: DAILY MENU ROTATION & POPUP NOTICE */}
+      {tab === 'menu' && (
+        <section className="dashboard-section">
+          <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
+            <div className="section-header">
+              <div>
+                <h2 style={{ margin: 0 }}>Customer popup note</h2>
+                <p className="cafe-card__meta">
+                  Show an instant popup message whenever customers open your kitchen or menu.
+                </p>
+              </div>
+              {cafe.popupNote && (
+                <button
+                  type="button"
+                  className="button--secondary btn-compact"
+                  disabled={savingPopup}
+                  onClick={handleClearPopupNote}
+                >
+                  Clear note
+                </button>
+              )}
+            </div>
+            <form onSubmit={handleSavePopupNote} className="popup-editor__form">
+              <textarea
+                aria-label="Popup note for customers"
+                rows={2}
+                maxLength={500}
+                placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
+                value={popupDraft}
+                onChange={(e) => setPopupDraft(e.target.value)}
+              />
+              <button type="submit" disabled={savingPopup} className="btn-forest">
+                {savingPopup ? 'Saving…' : 'Save popup note'}
+              </button>
+            </form>
+            <div className="popup-editor__templates">
+              {QUICK_POPUP_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl}
+                  type="button"
+                  className="button--secondary btn-compact"
+                  onClick={() => setPopupDraft(tpl)}
+                >
+                  {tpl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel-card">
+            <div className="section-header">
+              <div>
+                <h2 style={{ margin: 0 }}>Today&apos;s dishes ({foods.length})</h2>
+                <p className="cafe-card__meta">
+                  Cooking Biryani today and Chowmein or Chicken Karahi tomorrow? Click{' '}
+                  <strong>Edit</strong> on any dish to swap its name, price, ingredients, or daily
+                  stock, or toggle <strong>Hide / Show</strong>.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {!addingFood && !editingFood && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setAddingFood(true)}
+                  >
+                    + Add new dish
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-forest"
+                  disabled={resettingStock || foods.length === 0}
+                  onClick={handleResetDailyStock}
+                >
+                  {resettingStock ? 'Resetting…' : 'Reset daily stock'}
+                </button>
+                <Link to="/cafe/menu" className="button--secondary">
+                  Manage categories
+                </Link>
+              </div>
+            </div>
+
+            {addingFood && (
+              <div style={{ marginTop: '1rem' }}>
+                <FoodForm
+                  categories={categories}
+                  onSubmit={handleCreateFood}
+                  onCancel={() => setAddingFood(false)}
+                  submitLabel="Add dish"
+                />
+              </div>
+            )}
+
+            {editingFood && (
+              <div style={{ marginTop: '1rem' }}>
+                <FoodForm
+                  key={editingFood.id}
+                  categories={categories}
+                  initialValues={{
+                    name: editingFood.name,
+                    description: editingFood.description || '',
+                    ingredients: editingFood.ingredients || '',
+                    categoryId: editingFood.categoryId || '',
+                    price: String(editingFood.price ?? ''),
+                    preparationTimeMinutes: String(editingFood.preparationTimeMinutes ?? ''),
+                    availableQuantity: String(editingFood.availableQuantity ?? 0),
+                    isEnabled: editingFood.isEnabled,
+                    customizationOptions: editingFood.customizationOptions,
+                  }}
+                  onSubmit={handleUpdateFood}
+                  onCancel={() => setEditingFood(null)}
+                  submitLabel="Save menu changes"
+                />
+              </div>
+            )}
+
+            {foods.length === 0 ? (
+              <div className="empty-panel">
+                <p className="cafe-card__meta">
+                  No dishes yet. Add your first dish or manage categories to publish your menu.
+                </p>
+              </div>
+            ) : (
+              <div className="food-grid" style={{ marginTop: '1rem' }}>
+                {foods.map((food) => (
+                  <FoodCard
+                    key={food.id}
+                    food={food}
+                    onEdit={(f) => {
+                      setAddingFood(false);
+                      setEditingFood(f);
+                    }}
+                    onToggleEnabled={handleToggleFoodEnabled}
+                    onQuantityChange={handleFoodQuantityChange}
+                    onDelete={handleDeleteFood}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 1C: 3D ANIMATED CAFE STUDIO */}
+      {tab === 'studio' && (
+        <CafeDecoratorStudio
+          cafe={cafe}
+          planTier={planTier}
+          onSaved={loadMyCafe}
+          onGoToSubscription={() => navigateTab('subscription')}
+        />
       )}
 
       {/* TAB 2: ANALYTICS & PRO PROMOTIONS */}
@@ -420,54 +961,180 @@ function CafeDashboardPage() {
         <section className="dashboard-section">
           <div className="kpi-grid">
             <div className="kpi-card">
-              <span>Orders today</span>
-              <strong className="tabular-nums">{analytics?.today?.orderCount ?? 0}</strong>
-            </div>
-            <div className="kpi-card">
-              <span>Sales today</span>
-              <strong className="tabular-nums">
-                {formatCurrency(analytics?.today?.sales ?? 0)}
-              </strong>
-            </div>
-            <div className="kpi-card">
-              <span>All-time orders</span>
-              <strong className="tabular-nums">{analytics?.summary?.totalOrders ?? 0}</strong>
-            </div>
-            <div className="kpi-card">
-              <span>All-time sales</span>
+              <span>Total sales</span>
               <strong className="tabular-nums">
                 {formatCurrency(analytics?.summary?.totalSales ?? 0)}
               </strong>
+              <small className="tabular-nums">
+                Today: {formatCurrency(analytics?.today?.sales ?? 0)}
+              </small>
+            </div>
+            <div className="kpi-card">
+              <span>Order count</span>
+              <strong className="tabular-nums">{analytics?.summary?.totalOrders ?? 0}</strong>
+              <small className="tabular-nums">
+                Today: {analytics?.today?.orderCount ?? 0} orders
+              </small>
+            </div>
+            <div className="kpi-card">
+              <span>Avg order value</span>
+              <strong className="tabular-nums">
+                {analytics?.analyticsEnabled
+                  ? formatCurrency(analytics?.summary?.averageOrderValue ?? 0)
+                  : 'Pro'}
+              </strong>
+              <small>Across completed &amp; active orders</small>
+            </div>
+            <div className="kpi-card">
+              <span>Best-selling dish</span>
+              <strong className="kpi-card__dish-title">
+                {analytics?.analyticsEnabled
+                  ? analytics?.bestSellingDish?.name || 'No sales yet'
+                  : 'Pro'}
+              </strong>
+              <small className="tabular-nums">
+                {analytics?.analyticsEnabled && analytics?.bestSellingDish
+                  ? `${analytics.bestSellingDish.quantitySold} plates · ${formatCurrency(
+                      analytics.bestSellingDish.revenue
+                    )}`
+                  : 'Ranked by plates sold'}
+              </small>
             </div>
           </div>
 
           {!analytics?.analyticsEnabled ? (
-            <div className="upgrade-gate">
-              <h2>Pro Analytics &amp; Promo Codes</h2>
-              <p>
-                Upgrade to the Pro plan (PKR 3,500/mo) to unlock your 7-day sales chart, top-selling
-                dishes breakdown, and customer discount promo codes.
-              </p>
-              <button type="button" onClick={() => setTab('subscription')}>
-                View plans &amp; upgrade
-              </button>
+            <div className="pro-locked-preview">
+              <div className="pro-locked-preview__blur" aria-hidden="true">
+                <div className="pro-grid">
+                  <div className="panel-card">
+                    <h2>Daily sales (7 days)</h2>
+                    <div className="bar-chart">
+                      {[
+                        { d: 'Mon', h: 42, o: 4 },
+                        { d: 'Tue', h: 66, o: 7 },
+                        { d: 'Wed', h: 54, o: 5 },
+                        { d: 'Thu', h: 88, o: 9 },
+                        { d: 'Fri', h: 112, o: 12 },
+                        { d: 'Sat', h: 98, o: 10 },
+                        { d: 'Sun', h: 74, o: 8 },
+                      ].map((bar) => (
+                        <div key={bar.d} className="bar-chart__col">
+                          <div className="bar-chart__bar" style={{ height: `${bar.h}px` }} />
+                          <span className="bar-chart__label">{bar.d}</span>
+                          <span className="bar-chart__val">{bar.o} ord</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="panel-card">
+                    <h2>Top dishes</h2>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Dish</th>
+                          <th>Plates</th>
+                          <th>Revenue</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>Chicken Biryani</td>
+                          <td>48</td>
+                          <td>Rs 21,600</td>
+                        </tr>
+                        <tr>
+                          <td>Paneer Tikka Masala</td>
+                          <td>31</td>
+                          <td>Rs 16,120</td>
+                        </tr>
+                        <tr>
+                          <td>Pistachio Kheer Cup</td>
+                          <td>26</td>
+                          <td>Rs 4,680</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pro-locked-preview__overlay">
+                <span className="modal-card__eyebrow">Pro Feature Preview</span>
+                <h2>Pro Sales Insights &amp; Promo Codes</h2>
+                <p>
+                  Unlock daily &amp; weekly sales bar charts, best-selling dish rankings, and
+                  customer promo codes (like <span className="mono">HOME15</span>).
+                </p>
+                <p className="cafe-card__meta tabular-nums" style={{ marginBottom: '1rem' }}>
+                  Starting at PKR 2,800/mo billed yearly (or PKR 3,500/mo)
+                </p>
+                <div className="pro-locked-preview__actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => openCheckoutForTier('PRO')}
+                  >
+                    Unlock with Pro
+                  </button>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={() => navigateTab('subscription')}
+                  >
+                    Compare all plans
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="pro-grid">
               <div className="panel-card">
-                <h2>Last 7 days sales</h2>
+                <div className="section-header" style={{ marginBottom: '0.5rem' }}>
+                  <h2 style={{ margin: 0 }}>
+                    {chartRange === 'weekly' ? 'Weekly sales (6 weeks)' : 'Daily sales (7 days)'}
+                  </h2>
+                  <div className="segmented-tabs" role="group" aria-label="Sales chart interval">
+                    <button
+                      type="button"
+                      aria-pressed={chartRange === 'daily'}
+                      className={`segmented-tab ${
+                        chartRange === 'daily' ? 'segmented-tab--active' : ''
+                      }`}
+                      onClick={() => setChartRange('daily')}
+                    >
+                      Daily
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={chartRange === 'weekly'}
+                      className={`segmented-tab ${
+                        chartRange === 'weekly' ? 'segmented-tab--active' : ''
+                      }`}
+                      onClick={() => setChartRange('weekly')}
+                    >
+                      Weekly
+                    </button>
+                  </div>
+                </div>
+
                 <div className="bar-chart">
-                  {(analytics.dailyRevenue || []).map((day) => (
-                    <div key={day.date} className="bar-chart__col">
+                  {activeChartSeries.map((bucket) => (
+                    <div key={bucket.date || bucket.weekStart} className="bar-chart__col">
+                      <span className="bar-chart__amount tabular-nums">
+                        {bucket.sales > 0 ? formatCurrency(bucket.sales) : '—'}
+                      </span>
                       <div
                         className="bar-chart__bar"
-                        style={{ height: `${Math.max(6, Math.round((day.sales / maxDailySale) * 120))}px` }}
-                        title={`${day.label}: ${formatCurrency(day.sales)}`}
+                        style={{
+                          height: `${Math.max(
+                            6,
+                            Math.round((bucket.sales / maxChartSale) * 112)
+                          )}px`,
+                        }}
+                        title={`${bucket.label}: ${formatCurrency(bucket.sales)} (${bucket.orders} orders)`}
                       />
-                      <span className="bar-chart__label">{day.label}</span>
-                      <span className="bar-chart__val tabular-nums">
-                        {day.orders}
-                      </span>
+                      <span className="bar-chart__label">{bucket.label}</span>
+                      <span className="bar-chart__val tabular-nums">{bucket.orders} ord</span>
                     </div>
                   ))}
                 </div>
@@ -590,57 +1257,123 @@ function CafeDashboardPage() {
         </section>
       )}
 
+      {/* TAB 2B: SHARE MY CAFE, QR CODE & CUSTOMER REVIEWS */}
+      {tab === 'reviews' && (
+        <section className="dashboard-section kitchen-ops-stack">
+          <ShareCafePanel cafe={cafe} />
+          <OwnerReviewsPanel reviewsData={reviewsData} />
+        </section>
+      )}
+
       {/* TAB 3: SUBSCRIPTION & BILLING */}
       {tab === 'subscription' && subData && (
         <section className="dashboard-section">
           <div className="panel-card">
-            <h2>Current plan: {subData.planInfo.name}</h2>
-            <p className="cafe-card__meta">
-              {usage?.limit === null
-                ? `${usage?.usedThisMonth ?? 0} orders this month · Unlimited quota`
-                : `${usage?.usedThisMonth ?? 0} / ${usage?.limit ?? 30} monthly orders used (${
-                    usage?.remaining ?? 0
-                  } remaining)`}
-            </p>
-            {usage?.limit !== null && (
-              <div className="quota-meter">
-                <div
-                  className="quota-meter__fill"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round(((usage?.usedThisMonth || 0) / (usage?.limit || 30)) * 100)
-                    )}%`,
-                  }}
-                />
+            <div className="section-header">
+              <div>
+                <h2 style={{ margin: 0 }}>
+                  Current plan: {subData.planInfo.name}
+                  {planTier !== 'FREE' && subData.subscription?.billingCycle && (
+                    <span className="cafe-card__meta">
+                      {' '}
+                      ({subData.subscription.billingCycle === 'YEARLY' ? 'Yearly' : 'Monthly'})
+                    </span>
+                  )}
+                </h2>
+                <p className="cafe-card__meta">
+                  {planTier === 'FREE'
+                    ? 'Free tier allows up to 30 monthly customer orders.'
+                    : `Active period ends ${formatDate(subData.subscription?.currentPeriodEnd)}`}
+                </p>
               </div>
-            )}
+            </div>
 
-            <div className="mock-billing-box" style={{ maxWidth: 320, marginTop: '1rem' }}>
-              <label htmlFor="sub-card-last4">Mock payment card (last 4 digits)</label>
-              <input
-                id="sub-card-last4"
-                maxLength={4}
-                value={cardLast4}
-                onChange={(e) => setCardLast4(e.target.value)}
-              />
+            <div style={{ marginTop: '0.75rem' }}>
+              <PlanMeter usage={usage} planName={planName} />
+            </div>
+
+            <div className="billing-cycle-bar">
+              <div>
+                <strong>Choose billing interval</strong>
+                <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
+                  Switch to Yearly to save 20% across Basic and Pro plans.
+                </p>
+              </div>
+              <div className="segmented-tabs" role="group" aria-label="Plan billing cycle">
+                <button
+                  type="button"
+                  aria-pressed={billingCycle === 'MONTHLY'}
+                  className={`segmented-tab ${
+                    billingCycle === 'MONTHLY' ? 'segmented-tab--active' : ''
+                  }`}
+                  onClick={() => setBillingCycle('MONTHLY')}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={billingCycle === 'YEARLY'}
+                  className={`segmented-tab ${
+                    billingCycle === 'YEARLY' ? 'segmented-tab--active' : ''
+                  }`}
+                  onClick={() => setBillingCycle('YEARLY')}
+                >
+                  Yearly · Save 20%
+                </button>
+              </div>
             </div>
 
             <div className="plan-grid" style={{ marginTop: '1rem' }}>
               {(subData.catalog || []).map((plan) => {
-                const isCurrent = plan.tier === planTier;
+                const currentBilling = subData.subscription?.billingCycle || 'MONTHLY';
+                const isSameTier = plan.tier === planTier;
+                const isExactCurrent =
+                  isSameTier && (plan.tier === 'FREE' || currentBilling === billingCycle);
+                const isYearly = billingCycle === 'YEARLY' && plan.pricePerMonth > 0;
+                const displayMonthly = isYearly
+                  ? plan.yearlyMonthlyEquivalent ?? plan.pricePerMonth
+                  : plan.pricePerMonth;
+                const isDowngrade = (TIER_RANK[plan.tier] ?? 0) < (TIER_RANK[planTier] ?? 0);
+
+                let ctaLabel = `Upgrade to ${plan.name}`;
+                if (isExactCurrent) {
+                  ctaLabel = 'Current plan';
+                } else if (isSameTier) {
+                  ctaLabel = `Switch to ${billingCycle === 'YEARLY' ? 'Yearly' : 'Monthly'}`;
+                } else if (isDowngrade) {
+                  ctaLabel = `Downgrade to ${plan.name}`;
+                }
+
                 return (
                   <div
                     key={plan.tier}
-                    className={`plan-card ${isCurrent ? 'plan-card--selected' : ''}`}
+                    className={`plan-card ${isExactCurrent ? 'plan-card--selected' : ''}`}
                   >
                     <div className="plan-card__head">
-                      <strong>{plan.name}</strong>
-                      <span className="tabular-nums">
-                        {plan.pricePerMonth === 0
-                          ? 'Free'
-                          : `${formatCurrency(plan.pricePerMonth)}/mo`}
-                      </span>
+                      <div>
+                        <strong>{plan.name}</strong>
+                        <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
+                          {plan.tagline}
+                        </p>
+                      </div>
+                      <div className="plan-card__price-stack tabular-nums">
+                        {isYearly && (
+                          <span className="plan-card__strike">
+                            {formatCurrency(plan.pricePerMonth)}/mo
+                          </span>
+                        )}
+                        <strong>
+                          {plan.pricePerMonth === 0
+                            ? 'Free'
+                            : `${formatCurrency(displayMonthly)}/mo`}
+                        </strong>
+                        {isYearly && (
+                          <span className="plan-card__savings">
+                            {formatCurrency(plan.pricePerYear)}/yr · Save{' '}
+                            {formatCurrency(plan.yearlySavings)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <ul className="plan-features">
                       {(plan.features || []).map((feat) => (
@@ -649,15 +1382,17 @@ function CafeDashboardPage() {
                     </ul>
                     <button
                       type="button"
-                      disabled={isCurrent || upgradingTier === plan.tier}
-                      className={isCurrent ? 'button--secondary' : 'btn-forest'}
-                      onClick={() => handleUpgradePlan(plan.tier)}
+                      disabled={isExactCurrent}
+                      className={
+                        isExactCurrent
+                          ? 'button--secondary'
+                          : isDowngrade
+                            ? 'button--secondary'
+                            : 'btn-forest'
+                      }
+                      onClick={() => openCheckoutForTier(plan.tier)}
                     >
-                      {isCurrent
-                        ? 'Current plan'
-                        : upgradingTier === plan.tier
-                          ? 'Processing…'
-                          : `Switch to ${plan.name}`}
+                      {ctaLabel}
                     </button>
                   </div>
                 );
@@ -699,7 +1434,7 @@ function CafeDashboardPage() {
 
       {/* TAB 4: SETTINGS */}
       {tab === 'settings' && (
-        <section className="dashboard-section" style={{ maxWidth: 620 }}>
+        <section className="dashboard-section" style={{ maxWidth: 880 }}>
           <div className="panel-card">
             <h2>Edit kitchen profile</h2>
             <CafeForm
@@ -717,6 +1452,7 @@ function CafeDashboardPage() {
                     : '',
                 openingTime: cafe.openingTime || '',
                 closingTime: cafe.closingTime || '',
+                cutoffTime: cafe.cutoffTime || '',
                 supportsDelivery: cafe.supportsDelivery,
                 supportsPickup: cafe.supportsPickup,
               }}
@@ -726,6 +1462,19 @@ function CafeDashboardPage() {
           </div>
         </section>
       )}
+      <SubscriptionCheckoutModal
+        isOpen={Boolean(checkoutPlan)}
+        targetPlan={checkoutPlan}
+        currentPlanTier={planTier}
+        currentBillingCycle={subData?.subscription?.billingCycle || 'MONTHLY'}
+        initialBillingCycle={billingCycle}
+        processing={checkoutProcessing}
+        error={checkoutError}
+        onConfirm={handleConfirmSubscriptionChange}
+        onClose={() => setCheckoutPlan(null)}
+      />
+        </div>
+      </div>
     </div>
   );
 }

@@ -27,7 +27,7 @@ function LoginPage() {
       } else if (loggedInUser.role === 'SUPER_ADMIN') {
         navigate('/admin', { replace: true });
       } else if (loggedInUser.role === 'CAFE_OWNER') {
-        navigate('/cafe/dashboard', { replace: true });
+        navigate('/owner/orders', { replace: true });
       } else {
         navigate('/browse', { replace: true });
       }
