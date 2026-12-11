@@ -23,6 +23,7 @@ const feedbackRoutes = require('./routes/feedback.routes');
 const addressRoutes = require('./routes/address.routes');
 const driverRoutes = require('./routes/driver.routes');
 const notificationRoutes = require('./routes/notification.routes');
+const chatRoutes = require('./routes/chat.routes');
 const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
@@ -99,6 +100,7 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/addresses', addressRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/chat', chatRoutes);
 
 // --- Serve built React frontend + SPA fallback ---
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
