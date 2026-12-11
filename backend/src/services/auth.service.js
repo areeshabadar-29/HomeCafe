@@ -17,6 +17,7 @@ function toPublicUser(user) {
     phone: user.phone,
     avatarUrl: user.avatarUrl,
     role: user.role,
+    defaultPaymentMethod: user.defaultPaymentMethod || 'CASH_ON_DELIVERY',
     createdAt: user.createdAt,
   };
 }
@@ -145,11 +146,20 @@ async function getById(userId) {
   return toPublicUser(user);
 }
 
+async function updatePreferences(userId, { defaultPaymentMethod }) {
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { defaultPaymentMethod },
+  });
+  return toPublicUser(user);
+}
+
 module.exports = {
   register,
   login,
   refresh,
   getById,
+  updatePreferences,
   toPublicUser,
   getSuperAdminBootstrapStatus,
   claimSuperAdmin,
