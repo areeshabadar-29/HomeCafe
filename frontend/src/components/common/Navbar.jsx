@@ -6,6 +6,7 @@ import useCart from '../../hooks/useCart';
 import notificationApi from '../../api/notification.api';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useOwnerSidebar } from '../../context/OwnerSidebarContext.jsx';
+import { useSocket } from '../../context/SocketContext.jsx';
 
 function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
@@ -13,6 +14,7 @@ function Navbar() {
   const { itemCount } = useCart();
   const { theme, toggleTheme } = useTheme();
   const { mobileOpen, toggleMobile } = useOwnerSidebar();
+  const { unreadChatCount } = useSocket();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -107,6 +109,11 @@ function Navbar() {
             <>
               <NavLink to="/orders" className="topbar__link">
                 Orders
+                {!hasCafe && !isDriver && unreadChatCount > 0 && (
+                  <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
+                    {unreadChatCount}
+                  </span>
+                )}
               </NavLink>
               <NavLink to="/addresses" className="topbar__link">
                 Addresses
@@ -116,6 +123,11 @@ function Navbar() {
           {isAuthenticated && isDriver && (
             <NavLink to="/driver" className="topbar__link">
               Deliveries
+              {unreadChatCount > 0 && (
+                <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
+                  {unreadChatCount}
+                </span>
+              )}
             </NavLink>
           )}
           {isAuthenticated && hasCafe && (
@@ -126,6 +138,11 @@ function Navbar() {
               }
             >
               Owner Rail
+              {unreadChatCount > 0 && (
+                <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
+                  {unreadChatCount}
+                </span>
+              )}
             </NavLink>
           )}
           {isSuperAdmin && (
