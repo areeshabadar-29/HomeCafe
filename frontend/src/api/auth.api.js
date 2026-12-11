@@ -1,7 +1,14 @@
 import client from './client';
 
-async function register({ name, email, password, phone, role }) {
-  const { data } = await client.post('/auth/register', { name, email, password, phone, role });
+async function register({ name, email, password, phone, role, vehicleType, plateNumber }) {
+  const { data } = await client.post('/auth/register', {
+    name,
+    email,
+    password,
+    phone,
+    role,
+    ...(role === 'DRIVER' ? { vehicleType, plateNumber } : {}),
+  });
   return data.data;
 }
 
