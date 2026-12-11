@@ -6,6 +6,7 @@ import cafeApi from '../api/cafe.api';
 import menuApi from '../api/menu.api';
 import orderApi from '../api/order.api';
 import subscriptionApi from '../api/subscription.api';
+import driverApi from '../api/driver.api';
 import CafeForm from '../components/cafe/CafeForm.jsx';
 import CafeDecoratorStudio from '../components/cafe/CafeDecoratorStudio.jsx';
 import OwnerSidebar from '../components/cafe/OwnerSidebar.jsx';
@@ -60,6 +61,7 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [categories, setCategories] = useState([]);
   const [foods, setFoods] = useState([]);
   const [reviewsData, setReviewsData] = useState(null);
+  const [drivers, setDrivers] = useState([]);
 
   const [popupDraft, setPopupDraft] = useState('');
   const [savingPopup, setSavingPopup] = useState(false);
@@ -141,16 +143,25 @@ function CafeDashboardPage({ section = 'rail' }) {
     if (!cafeId) return;
     setError('');
     try {
-      const [loadedOrders, loadedAnalytics, loadedSub, loadedPromos, loadedCategories, loadedFoods, loadedReviews] =
-        await Promise.all([
-          orderApi.listCafeOrders(cafeId),
-          orderApi.getCafeAnalytics(cafeId),
-          subscriptionApi.getSubscription(cafeId),
-          subscriptionApi.listPromotions(cafeId),
-          menuApi.listCategories(cafeId),
-          menuApi.listOwnerFoods(cafeId),
-          cafeApi.getOwnerCafeReviews(cafeId).catch(() => null),
-        ]);
+      const [
+        loadedOrders,
+        loadedAnalytics,
+        loadedSub,
+        loadedPromos,
+        loadedCategories,
+        loadedFoods,
+        loadedReviews,
+        loadedDrivers,
+      ] = await Promise.all([
+        orderApi.listCafeOrders(cafeId),
+        orderApi.getCafeAnalytics(cafeId),
+        subscriptionApi.getSubscription(cafeId),
+        subscriptionApi.listPromotions(cafeId),
+        menuApi.listCategories(cafeId),
+        menuApi.listOwnerFoods(cafeId),
+        cafeApi.getOwnerCafeReviews(cafeId).catch(() => null),
+        driverApi.listOwnerDrivers(cafeId).catch(() => []),
+      ]);
 
       if (knownOrderIdsRef.current === null) {
         knownOrderIdsRef.current = new Set(loadedOrders.map((o) => o.id));
@@ -174,6 +185,7 @@ function CafeDashboardPage({ section = 'rail' }) {
       setPromotions(loadedPromos);
       setCategories(loadedCategories);
       setFoods(loadedFoods);
+      setDrivers(loadedDrivers || []);
       if (loadedReviews) {
         setReviewsData(loadedReviews);
       }
@@ -211,6 +223,55 @@ function CafeDashboardPage({ section = 'rail' }) {
       setError(err.response?.data?.message || 'Could not update order status.');
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleAssignDriver(orderId, driverId) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.assignDriverByOwner(cafeId, orderId, { driverId });
+      setNotice('Driver assigned to order.');
+      await loadDashboardData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not assign driver.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRespondProposedFee(orderId, decision) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.respondToProposedFee(orderId, decision);
+      setNotice(
+        decision === 'ACCEPT' ? 'Proposed delivery fee accepted.' : 'Proposed delivery fee declined.'
+      );
+      await loadDashboardData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not respond to fee proposal.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCafeDriverApproval(driverProfileId, status) {
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.setCafeDriverApproval(cafeId, driverProfileId, status);
+      setNotice(
+        status === 'APPROVED'
+          ? 'Driver approved for your kitchen.'
+          : 'Driver approval removed for your kitchen.'
+      );
+      const freshDrivers = await driverApi.listOwnerDrivers(cafeId);
+      setDrivers(freshDrivers);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update driver approval.');
     }
   }
 
@@ -695,10 +756,13 @@ function CafeDashboardPage({ section = 'rail' }) {
           <OwnerOrderBoard
             cafe={cafe}
             orders={orders}
+            drivers={drivers}
             analytics={analytics}
             planName={planName}
             busyId={busyId}
             onTransitionOrder={handleOrderTransition}
+            onAssignDriver={handleAssignDriver}
+            onRespondProposedFee={handleRespondProposedFee}
             onRefresh={loadDashboardData}
             onOpenSubscription={() => navigateTab('subscription')}
             onTogglePauseOrders={handleTogglePauseOrders}
@@ -713,6 +777,87 @@ function CafeDashboardPage({ section = 'rail' }) {
           />
 
           <KitchenPrepList orders={orders} />
+
+          {/* Delivery Drivers Panel — Owner can approve drivers for THIS café only */}
+          <section className="panel-card" aria-labelledby="owner-drivers-heading">
+            <div className="section-header">
+              <div>
+                <h2 id="owner-drivers-heading" style={{ margin: 0 }}>
+                  Delivery drivers ({drivers.length})
+                </h2>
+                <p className="cafe-card__meta">
+                  Approve drivers for <strong>{cafe.name}</strong> only (Super Admin approvals apply
+                  across all kitchens).
+                </p>
+              </div>
+            </div>
+            {drivers.length === 0 ? (
+              <p className="cafe-card__meta" style={{ marginTop: '0.5rem' }}>
+                No drivers have signed up yet. Drivers can register at{' '}
+                <span className="mono">/driver/signup</span>.
+              </p>
+            ) : (
+              <div className="table-scroll" style={{ marginTop: '0.75rem' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Driver</th>
+                      <th>Vehicle</th>
+                      <th>Availability</th>
+                      <th>Approval</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drivers.map((d) => (
+                      <tr key={d.id}>
+                        <td>
+                          <strong>{d.name}</strong>
+                          <div className="cafe-card__meta">{d.phone || d.email}</div>
+                        </td>
+                        <td>
+                          {d.vehicleType} · {d.plateNumber}
+                        </td>
+                        <td>{d.isOnline ? 'Online' : 'Offline'}</td>
+                        <td>
+                          {d.isGloballyApproved
+                            ? 'Global Approved (All cafés)'
+                            : d.cafeApprovalStatus === 'APPROVED'
+                              ? 'Approved for your café'
+                              : d.approvalStatus === 'REJECTED'
+                                ? 'Rejected globally'
+                                : 'Pending'}
+                        </td>
+                        <td>
+                          {d.isGloballyApproved ? (
+                            <span className="cafe-card__meta">Ready to assign</span>
+                          ) : d.approvalStatus === 'REJECTED' ? (
+                            <span className="cafe-card__meta">Suspended</span>
+                          ) : d.cafeApprovalStatus === 'APPROVED' ? (
+                            <button
+                              type="button"
+                              className="button--danger btn-compact"
+                              onClick={() => handleCafeDriverApproval(d.id, 'REJECTED')}
+                            >
+                              Revoke
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-forest btn-compact"
+                              onClick={() => handleCafeDriverApproval(d.id, 'APPROVED')}
+                            >
+                              Approve for my café
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           {/* Quick Stock Controls & Kitchen Settings */}
           <div className="kitchen-tools-grid">
