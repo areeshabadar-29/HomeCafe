@@ -10,6 +10,7 @@ const {
   isCustomerTransitionAllowed,
 } = require('../constants/orderStatus');
 const subscriptionService = require('./subscription.service');
+const notificationService = require('./notification.service');
 
 const { parseCustomizationConfig } = require('./food.service');
 
@@ -107,6 +108,32 @@ function toPublicOrder(order) {
           createdAt: order.reviews[0].createdAt,
         }
       : null,
+    delivery: order.deliveryAssignment
+      ? {
+          id: order.deliveryAssignment.id,
+          status: order.deliveryAssignment.status,
+          deliveryFee: Number(order.deliveryAssignment.deliveryFee || 0),
+          proposedFee:
+            order.deliveryAssignment.proposedFee != null
+              ? Number(order.deliveryAssignment.proposedFee)
+              : null,
+          feeStatus: order.deliveryAssignment.feeStatus || 'AGREED',
+          assignedAt: order.deliveryAssignment.assignedAt,
+          pickedUpAt: order.deliveryAssignment.pickedUpAt || null,
+          deliveredAt: order.deliveryAssignment.deliveredAt || null,
+          driver: order.deliveryAssignment.driver
+            ? {
+                id: order.deliveryAssignment.driver.id,
+                name: order.deliveryAssignment.driver.name,
+                phone: order.deliveryAssignment.driver.phone || null,
+                vehicleType: order.deliveryAssignment.driver.driverProfile?.vehicleType || null,
+                plateNumber: order.deliveryAssignment.driver.driverProfile?.plateNumber || null,
+                lastLat: order.deliveryAssignment.driver.driverProfile?.lastLat ?? null,
+                lastLng: order.deliveryAssignment.driver.driverProfile?.lastLng ?? null,
+              }
+            : null,
+        }
+      : null,
   };
 }
 
@@ -136,6 +163,20 @@ const ORDER_INCLUDE = {
     },
   },
   reviews: { orderBy: [{ createdAt: 'desc' }] },
+  deliveryAssignment: {
+    include: {
+      driver: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          driverProfile: {
+            select: { vehicleType: true, plateNumber: true, lastLat: true, lastLng: true },
+          },
+        },
+      },
+    },
+  },
 };
 
 function resolveItemCustomizations(food, requested = {}) {
@@ -371,7 +412,16 @@ async function createOrder(
     });
   });
 
-  return toPublicOrder(order);
+  const publicOrder = toPublicOrder(order);
+
+  await notificationService.createNotification({
+    userId: cafe.ownerId,
+    type: 'ORDER_PLACED',
+    title: `New Order #${publicOrder.orderNumber}`,
+    message: `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}).`,
+  });
+
+  return publicOrder;
 }
 
 async function getMyOrders(customerId) {
@@ -391,9 +441,10 @@ async function getOrderById(orderId, requestingUser) {
 
   const isCustomer = order.customerId === requestingUser.id;
   const isCafeOwner = order.cafe.ownerId === requestingUser.id;
+  const isAssignedDriver = order.deliveryAssignment?.driverId === requestingUser.id;
   const isAdmin = requestingUser.role === ROLES.SUPER_ADMIN;
 
-  if (!isCustomer && !isCafeOwner && !isAdmin) {
+  if (!isCustomer && !isCafeOwner && !isAssignedDriver && !isAdmin) {
     throw ApiError.forbidden('You do not have permission to view this order');
   }
 
@@ -427,7 +478,16 @@ async function cancelOrder(orderId, customerId) {
     });
   });
 
-  return toPublicOrder(updated);
+  const publicOrder = toPublicOrder(updated);
+
+  await notificationService.createNotification({
+    userId: order.cafe.ownerId,
+    type: 'ORDER_CANCELLED',
+    title: `Order #${publicOrder.orderNumber} cancelled`,
+    message: `${order.customer?.name || 'Customer'} cancelled Order #${publicOrder.orderNumber}. Stock has been restored.`,
+  });
+
+  return publicOrder;
 }
 
 // --- Owner Order Rail & Analytics (tenant-isolated to cafeId) ---
@@ -454,6 +514,12 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
     throw ApiError.badRequest(`Cannot move an order from ${order.status} to ${nextStatus}`);
   }
 
+  if (order.deliveryAssignment && nextStatus === ORDER_STATUS.DELIVERED) {
+    throw ApiError.badRequest(
+      'This order is assigned to a driver. The assigned driver updates pickup and delivery status.'
+    );
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
       for (const item of order.items) {
@@ -471,7 +537,27 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
     });
   });
 
-  return toPublicOrder(updated);
+  const publicOrder = toPublicOrder(updated);
+
+  const statusMessages = {
+    [ORDER_STATUS.ACCEPTED]: `Your order #${publicOrder.orderNumber} was accepted by ${order.cafe.name}.`,
+    [ORDER_STATUS.COOKING]: `${order.cafe.name} started cooking your order #${publicOrder.orderNumber}.`,
+    [ORDER_STATUS.READY]:
+      order.fulfillmentType === 'DELIVERY'
+        ? `Order #${publicOrder.orderNumber} is packed and ready for delivery!`
+        : `Order #${publicOrder.orderNumber} is hot and ready for pickup!`,
+    [ORDER_STATUS.DELIVERED]: `Order #${publicOrder.orderNumber} has been marked delivered.`,
+    [ORDER_STATUS.REJECTED]: `Order #${publicOrder.orderNumber} was declined by ${order.cafe.name}.`,
+  };
+
+  await notificationService.createNotification({
+    userId: order.customerId,
+    type: `ORDER_${nextStatus}`,
+    title: `Order #${publicOrder.orderNumber}: ${nextStatus}`,
+    message: statusMessages[nextStatus] || `Order #${publicOrder.orderNumber} is now ${nextStatus}.`,
+  });
+
+  return publicOrder;
 }
 
 async function getCafeAnalytics(cafeId) {
