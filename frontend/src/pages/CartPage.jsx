@@ -5,8 +5,13 @@ import useAuth from '../hooks/useAuth';
 import useLocationPrefs from '../hooks/useLocationPrefs';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
+import addressApi from '../api/address.api';
 import CartLineItem from '../components/cart/CartLineItem.jsx';
 import { formatCurrency } from '../utils/format';
+import {
+  PAYMENT_METHOD_OPTIONS,
+  formatAddressLabel,
+} from '../utils/savedDetails';
 import {
   getLocalDateKey,
   getUpcomingOrderDates,
@@ -16,13 +21,16 @@ import {
 
 function CartPage() {
   const cart = useCart();
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated, updatePreferences } = useAuth();
   const { location } = useLocationPrefs();
   const navigate = useNavigate();
   const routerLocation = useLocation();
   const reorderNotice = routerLocation.state?.notice || '';
 
   const [cafe, setCafe] = useState(null);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [useCustomAddress, setUseCustomAddress] = useState(false);
   const [fulfillmentType, setFulfillmentType] = useState('');
   const [deliverySlot, setDeliverySlot] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState(
@@ -30,6 +38,11 @@ function CartPage() {
       ? location.label
       : ''
   );
+  const [deliveryNote, setDeliveryNote] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState(
+    user?.defaultPaymentMethod || 'CASH_ON_DELIVERY'
+  );
+  const [savePaymentDefault, setSavePaymentDefault] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -38,6 +51,35 @@ function CartPage() {
   const dateOptions = getUpcomingOrderDates(4);
   const todayKey = getLocalDateKey();
   const activeDate = cart.scheduledDate >= todayKey ? cart.scheduledDate : todayKey;
+
+  useEffect(() => {
+    if (user?.defaultPaymentMethod) {
+      setPaymentMethod(user.defaultPaymentMethod);
+    }
+  }, [user?.defaultPaymentMethod]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedAddresses([]);
+      setSelectedAddressId('');
+      return;
+    }
+    addressApi
+      .listAddresses()
+      .then((list) => {
+        setSavedAddresses(list);
+        if (list.length > 0) {
+          const def = list.find((a) => a.isDefault) || list[0];
+          setSelectedAddressId(def.id);
+          setDeliveryAddress(def.addressText);
+          setDeliveryNote(def.deliveryNote || '');
+          setUseCustomAddress(false);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: manual address fallback stays available
+      });
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!cart.cafeId) return;
@@ -84,6 +126,12 @@ function CartPage() {
 
     setPlacing(true);
     try {
+      if (savePaymentDefault && paymentMethod !== user?.defaultPaymentMethod) {
+        await updatePreferences({ defaultPaymentMethod: paymentMethod }).catch(() => {});
+      }
+
+      const usingSaved = fulfillmentType === 'DELIVERY' && !useCustomAddress && Boolean(selectedAddressId);
+
       const order = await orderApi.createOrder({
         cafeId: cart.cafeId,
         items: cart.items.map((item) => ({
@@ -92,7 +140,10 @@ function CartPage() {
           ...(item.customizationPayload ? { customizations: item.customizationPayload } : {}),
         })),
         fulfillmentType,
+        paymentMethod,
+        addressId: usingSaved ? selectedAddressId : undefined,
         deliveryAddress: fulfillmentType === 'DELIVERY' ? deliveryAddress : undefined,
+        deliveryNote: fulfillmentType === 'DELIVERY' && deliveryNote.trim() ? deliveryNote.trim() : undefined,
         deliverySlot: deliverySlot || undefined,
         scheduledDate: activeDate,
         promoCode: promoCode.trim() || undefined,
@@ -130,7 +181,9 @@ function CartPage() {
   const discountAmount = matchedPromo
     ? Math.round(((cart.subtotal * matchedPromo.discountPercent) / 100) * 100) / 100
     : 0;
-  const liveTotal = Math.round(Math.max(0, cart.subtotal - discountAmount) * 100) / 100;
+  const deliveryFee =
+    fulfillmentType === 'DELIVERY' ? Math.round(Number(cafe?.defaultDeliveryFee || 0) * 100) / 100 : 0;
+  const liveTotal = Math.round((Math.max(0, cart.subtotal - discountAmount) + deliveryFee) * 100) / 100;
 
   return (
     <div className="container storefront" style={{ maxWidth: 720 }}>
@@ -261,18 +314,113 @@ function CartPage() {
         </div>
 
         {fulfillmentType === 'DELIVERY' && (
-          <>
-            <label htmlFor="delivery-address">Delivery address</label>
-            <textarea
-              id="delivery-address"
-              rows={2}
-              required
-              placeholder="House/Apt, Street, Area"
-              value={deliveryAddress}
-              onChange={(e) => setDeliveryAddress(e.target.value)}
+          <div className="checkout-block">
+            <div className="section-header" style={{ marginBottom: '0.4rem' }}>
+              <span className="checkout-block__label" style={{ margin: 0 }}>
+                Delivery address
+              </span>
+              {isAuthenticated && (
+                <Link to="/addresses" className="text-link">
+                  Manage addresses →
+                </Link>
+              )}
+            </div>
+
+            {savedAddresses.length > 0 && (
+              <div className="saved-address-picker" role="group" aria-label="Saved delivery addresses">
+                {savedAddresses.map((addr) => {
+                  const selected = !useCustomAddress && selectedAddressId === addr.id;
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setSelectedAddressId(addr.id);
+                        setDeliveryAddress(addr.addressText);
+                        setDeliveryNote(addr.deliveryNote || '');
+                        setUseCustomAddress(false);
+                      }}
+                      className={`saved-address-chip ${selected ? 'saved-address-chip--active' : ''}`}
+                    >
+                      <strong>
+                        {formatAddressLabel(addr.label)}
+                        {addr.isDefault ? ' · Default' : ''}
+                      </strong>
+                      <span>{addr.addressText}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-pressed={useCustomAddress}
+                  onClick={() => {
+                    setUseCustomAddress(true);
+                    setSelectedAddressId('');
+                  }}
+                  className={`saved-address-chip ${useCustomAddress ? 'saved-address-chip--active' : ''}`}
+                >
+                  <strong>Other address</strong>
+                  <span>Type a different address for this order</span>
+                </button>
+              </div>
+            )}
+
+            {(savedAddresses.length === 0 || useCustomAddress) && (
+              <>
+                <label htmlFor="delivery-address">Street address</label>
+                <textarea
+                  id="delivery-address"
+                  rows={2}
+                  required
+                  placeholder="House/Apt, Street, Area"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                />
+              </>
+            )}
+
+            <label htmlFor="delivery-note">Delivery note (optional)</label>
+            <input
+              id="delivery-note"
+              placeholder="Gate colour, floor, call on arrival…"
+              value={deliveryNote}
+              onChange={(e) => setDeliveryNote(e.target.value)}
             />
-          </>
+          </div>
         )}
+
+        {/* Payment method preference (no raw card credentials stored) */}
+        <div className="checkout-block">
+          <span className="checkout-block__label">Payment method</span>
+          <div className="payment-choice-grid" role="group" aria-label="Payment method">
+            {PAYMENT_METHOD_OPTIONS.map((opt) => {
+              const selected = paymentMethod === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setPaymentMethod(opt.value)}
+                  className={`payment-choice-card ${selected ? 'payment-choice-card--active' : ''}`}
+                >
+                  <strong>{opt.label}</strong>
+                  <span>{opt.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          {isAuthenticated && paymentMethod !== user?.defaultPaymentMethod && (
+            <label style={{ fontWeight: 400, marginTop: '0.5rem' }}>
+              <input
+                type="checkbox"
+                checked={savePaymentDefault}
+                onChange={(e) => setSavePaymentDefault(e.target.checked)}
+              />{' '}
+              Save as my default payment method
+            </label>
+          )}
+        </div>
 
         <label htmlFor="promo-code">Promo code (optional)</label>
         <input
@@ -300,6 +448,14 @@ function CartPage() {
             <p className="cart-summary-row cart-summary-row--discount">
               <span>Promo ({matchedPromo.code})</span>
               <span className="tabular-nums">−{formatCurrency(discountAmount)}</span>
+            </p>
+          )}
+          {fulfillmentType === 'DELIVERY' && (
+            <p className="cart-summary-row">
+              <span>Delivery fee</span>
+              <span className="tabular-nums">
+                {deliveryFee > 0 ? formatCurrency(deliveryFee) : 'Free'}
+              </span>
             </p>
           )}
           <p className="cart-summary">
