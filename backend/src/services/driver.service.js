@@ -14,6 +14,7 @@ const {
   DELIVERY_FEE_STATUS,
 } = require('../constants/driver');
 const notificationService = require('./notification.service');
+const { emitOrderStatus, emitDriverLocation } = require('../config/socket');
 
 function round2(n) {
   return Math.round(Number(n || 0) * 100) / 100;
@@ -200,6 +201,22 @@ async function updateLocation(driverUserId, { lat, lng }) {
     where: { id: profile.id },
     data: { lastLat: lat, lastLng: lng },
   });
+
+  // Push live driver coordinates to active orders assigned to this driver
+  const activeAssignments = await prisma.deliveryAssignment.findMany({
+    where: {
+      driverId: driverUserId,
+      status: { in: [DELIVERY_STATUS.ASSIGNED, DELIVERY_STATUS.PICKED_UP] },
+    },
+    select: { orderId: true },
+  });
+  if (activeAssignments.length > 0) {
+    emitDriverLocation(
+      activeAssignments.map((a) => a.orderId),
+      { driverId: driverUserId, lat, lng }
+    );
+  }
+
   return { lat, lng };
 }
 
@@ -379,6 +396,27 @@ async function claimOrAssignOrder({ orderId, driverUserId, expectedCafeId = null
     },
   ]);
 
+  emitOrderStatus(
+    {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: ORDER_STATUS.ASSIGNED,
+      customerId: order.customerId,
+      cafe: { ownerId: order.cafe.ownerId },
+      delivery: {
+        id: assignment.id,
+        status: assignment.status,
+        driver: {
+          id: driverUserId,
+          name: profile.user.name,
+          vehicleType: profile.vehicleType,
+          plateNumber: profile.plateNumber,
+        },
+      },
+    },
+    [order.customerId, order.cafe.ownerId, driverUserId]
+  );
+
   return toAssignedDelivery(assignment);
 }
 
@@ -499,6 +537,17 @@ async function updateDeliveryStatus(driverUserId, orderId, nextStatus) {
       },
     ]);
   }
+
+  emitOrderStatus(
+    {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: nextStatus,
+      customerId: order.customerId,
+      cafe: { ownerId: order.cafe.ownerId },
+    },
+    [order.customerId, order.cafe.ownerId, driverUserId]
+  );
 
   return toAssignedDelivery(updated);
 }
