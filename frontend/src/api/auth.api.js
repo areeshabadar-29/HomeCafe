@@ -24,6 +24,11 @@ async function getMe() {
   return data.data.user;
 }
 
+async function updatePreferences({ defaultPaymentMethod }) {
+  const { data } = await client.patch('/auth/preferences', { defaultPaymentMethod });
+  return data.data.user;
+}
+
 async function getSuperAdminStatus() {
   const { data } = await client.get('/auth/super-admin/status');
   return data.data; // { claimed, envConfigured }
@@ -40,6 +45,7 @@ export default {
   refresh,
   logout,
   getMe,
+  updatePreferences,
   getSuperAdminStatus,
   claimSuperAdmin,
 };
