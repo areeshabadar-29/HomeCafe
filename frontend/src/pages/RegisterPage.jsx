@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
 
-function RegisterPage() {
+const VEHICLE_OPTIONS = [
+  { value: 'BIKE', label: 'Motorbike' },
+  { value: 'SCOOTER', label: 'Scooter' },
+  { value: 'BICYCLE', label: 'Bicycle' },
+  { value: 'CAR', label: 'Car' },
+  { value: 'VAN', label: 'Van' },
+];
+
+function RegisterPage({ defaultRole = 'CUSTOMER' }) {
   const { register } = useAuth();
   const navigate = useNavigate();
 
@@ -11,7 +19,9 @@ function RegisterPage() {
     email: '',
     password: '',
     phone: '',
-    role: 'CUSTOMER',
+    role: defaultRole,
+    vehicleType: 'BIKE',
+    plateNumber: '',
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -28,6 +38,8 @@ function RegisterPage() {
       const user = await register(form);
       if (user.role === 'CAFE_OWNER') {
         navigate('/cafe/create', { replace: true });
+      } else if (user.role === 'DRIVER') {
+        navigate('/driver', { replace: true });
       } else {
         navigate('/browse', { replace: true });
       }
@@ -42,8 +54,12 @@ function RegisterPage() {
   return (
     <div className="container auth-page">
       <div className="auth-card">
-        <h1>Create your account</h1>
-        <p className="muted-copy">Choose how you want to use HomeCafe today.</p>
+        <h1>{form.role === 'DRIVER' ? 'Sign up as a driver' : 'Create your account'}</h1>
+        <p className="muted-copy">
+          {form.role === 'DRIVER'
+            ? 'Deliver fresh home-cooked meals in your neighborhood. Accounts activate once approved.'
+            : 'Choose how you want to use HomeCafe today.'}
+        </p>
 
         <div className="segmented-tabs" role="group" aria-label="Account role">
           <button
@@ -59,6 +75,13 @@ function RegisterPage() {
             onClick={() => setForm((p) => ({ ...p, role: 'CAFE_OWNER' }))}
           >
             Home Café Owner
+          </button>
+          <button
+            type="button"
+            className={`segmented-tab ${form.role === 'DRIVER' ? 'segmented-tab--active' : ''}`}
+            onClick={() => setForm((p) => ({ ...p, role: 'DRIVER' }))}
+          >
+            Driver
           </button>
         </div>
 
@@ -87,8 +110,45 @@ function RegisterPage() {
             onChange={handleChange}
           />
 
-          <label htmlFor="phone">Phone (optional)</label>
-          <input id="phone" name="phone" value={form.phone} onChange={handleChange} />
+          <label htmlFor="phone">
+            Phone {form.role === 'DRIVER' ? '(recommended for delivery calls)' : '(optional)'}
+          </label>
+          <input
+            id="phone"
+            name="phone"
+            required={form.role === 'DRIVER'}
+            placeholder="03XX-XXXXXXX"
+            value={form.phone}
+            onChange={handleChange}
+          />
+
+          {form.role === 'DRIVER' && (
+            <>
+              <label htmlFor="vehicleType">Vehicle type</label>
+              <select
+                id="vehicleType"
+                name="vehicleType"
+                value={form.vehicleType}
+                onChange={handleChange}
+              >
+                {VEHICLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="plateNumber">Vehicle plate number</label>
+              <input
+                id="plateNumber"
+                name="plateNumber"
+                required
+                placeholder="e.g. LEB-4821"
+                value={form.plateNumber}
+                onChange={handleChange}
+              />
+            </>
+          )}
 
           {error && (
             <p role="alert" className="form-error">
@@ -101,7 +161,9 @@ function RegisterPage() {
               ? 'Creating account…'
               : form.role === 'CAFE_OWNER'
                 ? 'Continue to open your café'
-                : 'Create customer account'}
+                : form.role === 'DRIVER'
+                  ? 'Create driver account'
+                  : 'Create customer account'}
           </button>
         </form>
 
