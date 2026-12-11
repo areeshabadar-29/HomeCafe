@@ -1,9 +1,18 @@
 import { useState, useEffect } from 'react';
 import { formatCurrency } from '../../utils/format';
 
-function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete }) {
+function FoodCard({
+  food,
+  onEdit,
+  onToggleEnabled,
+  onToggleAvailableToday,
+  onDuplicate,
+  onQuantityChange,
+  onDelete,
+}) {
   const [quantity, setQuantity] = useState(String(food.availableQuantity));
   const [savingQuantity, setSavingQuantity] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
@@ -29,7 +38,31 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
   }
 
   const currentQty = Number(food.availableQuantity ?? 0);
+  const isAvailableToday = Boolean(food.isEnabled && currentQty > 0);
   const restockTarget = Number(food.dailyCapacity || 0) > 0 ? Number(food.dailyCapacity) : 10;
+
+  async function handleOneTapAvailability() {
+    setSavingQuantity(true);
+    try {
+      if (onToggleAvailableToday) {
+        await onToggleAvailableToday(food, !isAvailableToday);
+      } else {
+        await onQuantityChange(food.id, isAvailableToday ? 0 : restockTarget);
+      }
+    } finally {
+      setSavingQuantity(false);
+    }
+  }
+
+  async function handleDuplicateClick() {
+    if (!onDuplicate) return;
+    setDuplicating(true);
+    try {
+      await onDuplicate(food);
+    } finally {
+      setDuplicating(false);
+    }
+  }
 
   return (
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
@@ -100,25 +133,18 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
             </div>
           </div>
 
-          {currentQty > 0 ? (
-            <button
-              type="button"
-              className="button--danger btn-compact stock-soldout-btn"
-              disabled={savingQuantity}
-              onClick={() => commitQuantity(0)}
-            >
-              Sold out
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-forest btn-compact stock-soldout-btn"
-              disabled={savingQuantity}
-              onClick={() => commitQuantity(restockTarget)}
-            >
-              Restock ({restockTarget})
-            </button>
-          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isAvailableToday}
+            className={`btn-compact stock-soldout-btn ${
+              isAvailableToday ? 'btn-forest' : 'button--danger'
+            }`}
+            disabled={savingQuantity}
+            onClick={handleOneTapAvailability}
+          >
+            {isAvailableToday ? 'Available today ✓' : 'Sold out'}
+          </button>
         </div>
         {savingQuantity && <small className="cafe-card__meta">Saving stock…</small>}
 
@@ -126,6 +152,16 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
           <button type="button" onClick={() => onEdit(food)}>
             Edit
           </button>
+          {onDuplicate && (
+            <button
+              type="button"
+              disabled={duplicating}
+              onClick={handleDuplicateClick}
+              className="button--secondary"
+            >
+              {duplicating ? 'Copying…' : 'Duplicate'}
+            </button>
+          )}
           <button type="button" onClick={() => onToggleEnabled(food)} className="button--secondary">
             {food.isEnabled ? 'Hide' : 'Show'}
           </button>
