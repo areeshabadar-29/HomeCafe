@@ -10,6 +10,7 @@ import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatche
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
+import { formatPaymentMethod } from '../utils/savedDetails';
 
 const TRACKER_STEPS = [
   { key: 'PLACED', label: 'Order placed' },
@@ -460,10 +461,12 @@ function OrderDetailPage() {
               Placed {formatDate(order.createdAt)} ·{' '}
               {order.fulfillmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'}
               {order.scheduledDate ? ` · For ${order.scheduledDate}` : ''}
-              {order.deliverySlot ? ` (${order.deliverySlot})` : ''}
+              {order.deliverySlot ? ` (${order.deliverySlot})` : ''} ·{' '}
+              {formatPaymentMethod(order.paymentMethod)}
             </p>
 
             {order.deliveryAddress && <p>Delivering to: {order.deliveryAddress}</p>}
+            {order.deliveryNote && <p className="cafe-card__meta">Delivery note: {order.deliveryNote}</p>}
             {order.notes && <p>Note: {order.notes}</p>}
 
             <div className="cart-lines" style={{ marginTop: '1rem' }}>
@@ -500,6 +503,13 @@ function OrderDetailPage() {
               </p>
             )}
 
+            {order.deliveryFee > 0 && (
+              <p className="cart-summary" style={{ fontSize: '0.95rem', marginTop: '0.5rem' }}>
+                <span>Delivery fee</span>
+                <strong className="tabular-nums">{formatCurrency(order.deliveryFee)}</strong>
+              </p>
+            )}
+
             <p className="cart-summary">
               <span>Total</span>
               <strong className="tabular-nums">{formatCurrency(order.total)}</strong>
@@ -523,7 +533,7 @@ function OrderDetailPage() {
                 disabled={reordering}
                 onClick={handleReorder}
               >
-                {reordering ? 'Adding to tiffin…' : 'Reorder this meal'}
+                {reordering ? 'Adding to tiffin…' : 'Order again'}
               </button>
 
               {canCustomerCancel(order.status) &&
