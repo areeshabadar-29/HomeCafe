@@ -5,6 +5,7 @@ import useCafe from '../hooks/useCafe';
 import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
 import CategoryManager from '../components/cafe/CategoryManager.jsx';
+import VoiceDishAssistant from '../components/voice/VoiceDishAssistant.jsx';
 
 function MenuManagementPage() {
   const { cafe, hasCafe, loading: cafeLoading } = useCafe();
@@ -244,6 +245,17 @@ function MenuManagementPage() {
         onRename={handleRenameCategory}
         onDelete={handleDeleteCategory}
       />
+
+      <div className="panel-card" style={{ marginTop: '1.5rem' }}>
+        <VoiceDishAssistant
+          categories={categories}
+          cafeDefaults={{
+            defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+            defaultQuantity: cafe.defaultQuantity,
+          }}
+          onSaveDish={handleCreateFood}
+        />
+      </div>
 
       <section style={{ marginTop: '2.5rem' }}>
         <div className="section-header">
