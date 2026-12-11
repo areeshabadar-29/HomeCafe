@@ -11,6 +11,7 @@ const {
 } = require('../constants/orderStatus');
 const subscriptionService = require('./subscription.service');
 const notificationService = require('./notification.service');
+const { emitOrderStatus } = require('../config/socket');
 
 const { parseCustomizationConfig } = require('./food.service');
 
@@ -421,6 +422,8 @@ async function createOrder(
     message: `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}).`,
   });
 
+  emitOrderStatus(publicOrder, [cafe.ownerId]);
+
   return publicOrder;
 }
 
@@ -486,6 +489,8 @@ async function cancelOrder(orderId, customerId) {
     title: `Order #${publicOrder.orderNumber} cancelled`,
     message: `${order.customer?.name || 'Customer'} cancelled Order #${publicOrder.orderNumber}. Stock has been restored.`,
   });
+
+  emitOrderStatus(publicOrder, [order.cafe.ownerId]);
 
   return publicOrder;
 }
@@ -556,6 +561,8 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
     title: `Order #${publicOrder.orderNumber}: ${nextStatus}`,
     message: statusMessages[nextStatus] || `Order #${publicOrder.orderNumber} is now ${nextStatus}.`,
   });
+
+  emitOrderStatus(publicOrder, [order.cafe.ownerId]);
 
   return publicOrder;
 }
