@@ -30,7 +30,7 @@ function issueTokensFor(user) {
   };
 }
 
-async function register({ name, email, password, phone, role }) {
+async function register({ name, email, password, phone, role, vehicleType, plateNumber }) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw ApiError.conflict('An account with this email already exists');
@@ -39,8 +39,24 @@ async function register({ name, email, password, phone, role }) {
   const assignedRole = PUBLIC_SIGNUP_ROLES.includes(role) ? role : ROLES.CUSTOMER;
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
-  const user = await prisma.user.create({
-    data: { name, email, passwordHash, phone, role: assignedRole },
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: { name, email, passwordHash, phone, role: assignedRole },
+    });
+
+    if (assignedRole === ROLES.DRIVER) {
+      await tx.driverProfile.create({
+        data: {
+          userId: created.id,
+          vehicleType: vehicleType || 'BIKE',
+          plateNumber: (plateNumber || '').trim().toUpperCase(),
+          approvalStatus: 'PENDING',
+          isOnline: false,
+        },
+      });
+    }
+
+    return created;
   });
 
   return issueTokensFor(user);
