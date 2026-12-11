@@ -60,6 +60,10 @@ function toPublicCafe(cafe) {
     cutoffTime: cafe.cutoffTime || null,
     supportsDelivery: cafe.supportsDelivery,
     supportsPickup: cafe.supportsPickup,
+    defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes ?? null,
+    defaultQuantity: cafe.defaultQuantity ?? null,
+    defaultDeliveryFee:
+      cafe.defaultDeliveryFee != null ? Number(cafe.defaultDeliveryFee) : 0,
     status: cafe.status || CAFE_STATUS.APPROVED,
     isActive: cafe.isActive,
     createdAt: cafe.createdAt,
