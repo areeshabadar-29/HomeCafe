@@ -4,6 +4,7 @@ import useAuth from '../hooks/useAuth';
 import authApi from '../api/auth.api';
 import adminApi from '../api/admin.api';
 import feedbackApi from '../api/feedback.api';
+import driverApi from '../api/driver.api';
 import { formatCurrency, formatDate } from '../utils/format';
 
 function AdminDashboardPage() {
@@ -16,6 +17,7 @@ function AdminDashboardPage() {
   const [stats, setStats] = useState(null);
   const [cafes, setCafes] = useState([]);
   const [feedbackList, setFeedbackList] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [planFilter, setPlanFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -37,7 +39,7 @@ function AdminDashboardPage() {
         return;
       }
 
-      const [loadedStats, loadedCafes, loadedFeedback] = await Promise.all([
+      const [loadedStats, loadedCafes, loadedFeedback, loadedDrivers] = await Promise.all([
         adminApi.getStats(),
         adminApi.listCafes({
           status: statusFilter || undefined,
@@ -45,10 +47,12 @@ function AdminDashboardPage() {
           search: search.trim() || undefined,
         }),
         feedbackApi.listFeedback().catch(() => []),
+        driverApi.listAdminDrivers().catch(() => []),
       ]);
       setStats(loadedStats);
       setCafes(loadedCafes);
       setFeedbackList(loadedFeedback);
+      setDrivers(loadedDrivers);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load Super Admin console.');
     } finally {
@@ -137,6 +141,22 @@ function AdminDashboardPage() {
       setNotice(`Feedback marked as ${nextStatus}.`);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update feedback status.');
+    }
+  }
+
+  async function handleDriverApproval(driverProfileId, approvalStatus) {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await driverApi.setAdminDriverApproval(driverProfileId, approvalStatus);
+      setDrivers((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setNotice(
+        approvalStatus === 'APPROVED'
+          ? `${updated.name} approved globally for all kitchens.`
+          : `${updated.name} marked ${approvalStatus}.`
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update driver approval.');
     }
   }
 
@@ -476,6 +496,83 @@ function AdminDashboardPage() {
                 </ul>
               </article>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="panel-card" style={{ marginTop: '1.5rem' }}>
+        <div className="section-header">
+          <div>
+            <h2>Delivery drivers ({drivers.length})</h2>
+            <p className="cafe-card__meta">
+              Global approval makes a driver eligible to deliver for all HomeCafe kitchens.
+            </p>
+          </div>
+        </div>
+
+        {drivers.length === 0 ? (
+          <p className="cafe-card__meta">No delivery drivers have signed up yet.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Driver</th>
+                  <th>Vehicle</th>
+                  <th>Online</th>
+                  <th>Global Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drivers.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <strong>{d.name}</strong>
+                      <div className="cafe-card__meta">
+                        {d.email}
+                        {d.phone ? ` · ${d.phone}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      {d.vehicleType} · {d.plateNumber}
+                    </td>
+                    <td>{d.isOnline ? 'Online' : 'Offline'}</td>
+                    <td>
+                      <span
+                        className={`admin-status admin-status--${(
+                          d.approvalStatus || 'PENDING'
+                        ).toLowerCase()}`}
+                      >
+                        {d.approvalStatus}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="table-actions">
+                        {d.approvalStatus !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="btn-forest btn-compact"
+                            onClick={() => handleDriverApproval(d.id, 'APPROVED')}
+                          >
+                            Approve (All cafés)
+                          </button>
+                        )}
+                        {d.approvalStatus !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            className="button--danger btn-compact"
+                            onClick={() => handleDriverApproval(d.id, 'REJECTED')}
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
