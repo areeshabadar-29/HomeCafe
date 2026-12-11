@@ -1,7 +1,9 @@
+import { useState, useEffect, useCallback } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import useCafe from '../../hooks/useCafe';
 import useCart from '../../hooks/useCart';
+import notificationApi from '../../api/notification.api';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useOwnerSidebar } from '../../context/OwnerSidebarContext.jsx';
 
@@ -14,9 +16,46 @@ function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const isDriver = user?.role === 'DRIVER';
   const isOwnerWorkspace =
     isAuthenticated && hasCafe && location.pathname.startsWith('/owner');
+
+  const fetchNotifications = useCallback(async () => {
+    if (!isAuthenticated) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const data = await notificationApi.listNotifications(15);
+      setNotifications(data.notifications || []);
+      setUnreadCount(data.unreadCount || 0);
+    } catch {
+      // Non-fatal
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    fetchNotifications();
+    if (!isAuthenticated) return undefined;
+    const timer = setInterval(fetchNotifications, 15000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, fetchNotifications]);
+
+  async function handleMarkAllRead() {
+    try {
+      await notificationApi.markAllAsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
+    }
+  }
 
   async function handleLogout() {
     await logout();
@@ -74,6 +113,11 @@ function Navbar() {
               </NavLink>
             </>
           )}
+          {isAuthenticated && isDriver && (
+            <NavLink to="/driver" className="topbar__link">
+              Deliveries
+            </NavLink>
+          )}
           {isAuthenticated && hasCafe && (
             <NavLink
               to="/owner/orders"
@@ -95,6 +139,62 @@ function Navbar() {
         </nav>
 
         <div className="topbar__action">
+          {isAuthenticated && (
+            <div className="topbar-notif-wrap">
+              <button
+                type="button"
+                className="topbar__theme-btn"
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+                onClick={() => {
+                  const next = !notifOpen;
+                  setNotifOpen(next);
+                  if (next) fetchNotifications();
+                }}
+              >
+                <span>Alerts</span>
+                {unreadCount > 0 && (
+                  <span className="topbar-badge tabular-nums">{unreadCount}</span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="notif-dropdown" role="region" aria-label="Recent notifications">
+                  <div className="notif-dropdown__head">
+                    <strong>Notifications</strong>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="text-link-btn"
+                        onClick={handleMarkAllRead}
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="cafe-card__meta" style={{ margin: '8px 0 0' }}>
+                      No notifications yet.
+                    </p>
+                  ) : (
+                    <ul className="notif-dropdown__list">
+                      {notifications.map((n) => (
+                        <li
+                          key={n.id}
+                          className={`notif-dropdown__item ${
+                            n.isRead ? '' : 'notif-dropdown__item--unread'
+                          }`}
+                        >
+                          <strong>{n.title}</strong>
+                          <span>{n.message}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={toggleTheme}
@@ -124,7 +224,7 @@ function Navbar() {
             <Link to="/login" className="topbar__cta">
               Sign in
             </Link>
-          ) : !hasCafe && !isSuperAdmin ? (
+          ) : !hasCafe && !isSuperAdmin && !isDriver ? (
             <Link to="/cafe/create" className="topbar__cta">
               Open a café
             </Link>
