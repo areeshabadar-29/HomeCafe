@@ -5,6 +5,7 @@ const orderController = require('../controllers/order.controller');
 const subscriptionController = require('../controllers/subscription.controller');
 const promotionController = require('../controllers/promotion.controller');
 const reviewController = require('../controllers/review.controller');
+const driverController = require('../controllers/driver.controller');
 const categoryRoutes = require('./category.routes');
 const foodRoutes = require('./food.routes');
 const authenticate = require('../middleware/authenticate');
@@ -33,6 +34,10 @@ const {
   listCafeOrdersSchema,
   cafeOrderStatusSchema,
 } = require('../validators/order.validator');
+const {
+  ownerAssignDriverSchema,
+  ownerDriverApprovalSchema,
+} = require('../validators/driver.validator');
 const {
   upgradePlanSchema,
   createPromotionSchema,
@@ -114,6 +119,32 @@ router.patch(
   requireUnsuspendedCafe,
   validate(cafeOrderStatusSchema),
   orderController.updateCafeOrderStatus
+);
+
+router.post(
+  '/:cafeId/orders/:orderId/assign-driver',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(ownerAssignDriverSchema),
+  driverController.assignDriverByOwner
+);
+
+router.get(
+  '/:cafeId/drivers',
+  authenticate,
+  requireCafeOwnership,
+  validate(cafeIdParamSchema),
+  driverController.listOwnerDrivers
+);
+
+router.patch(
+  '/:cafeId/drivers/:driverProfileId/approval',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(ownerDriverApprovalSchema),
+  driverController.setCafeDriverApproval
 );
 
 router.get(
