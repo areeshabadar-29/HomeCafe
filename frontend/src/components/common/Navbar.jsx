@@ -65,9 +65,14 @@ function Navbar() {
             Tiffin{itemCount > 0 ? ` (${itemCount})` : ''}
           </NavLink>
           {isAuthenticated && (
-            <NavLink to="/orders" className="topbar__link">
-              Orders
-            </NavLink>
+            <>
+              <NavLink to="/orders" className="topbar__link">
+                Orders
+              </NavLink>
+              <NavLink to="/addresses" className="topbar__link">
+                Addresses
+              </NavLink>
+            </>
           )}
           {isAuthenticated && hasCafe && (
             <NavLink
