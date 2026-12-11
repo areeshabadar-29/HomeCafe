@@ -22,6 +22,9 @@ const EMPTY = {
   cutoffTime: '21:30',
   supportsDelivery: false,
   supportsPickup: true,
+  defaultPrepTimeMinutes: '30',
+  defaultQuantity: '10',
+  defaultDeliveryFee: '0',
 };
 
 function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
@@ -76,6 +79,18 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
         cutoffTime: form.cutoffTime || null,
         supportsDelivery: form.supportsDelivery,
         supportsPickup: form.supportsPickup,
+        defaultPrepTimeMinutes:
+          form.defaultPrepTimeMinutes !== '' && form.defaultPrepTimeMinutes !== null
+            ? Number(form.defaultPrepTimeMinutes)
+            : null,
+        defaultQuantity:
+          form.defaultQuantity !== '' && form.defaultQuantity !== null
+            ? Number(form.defaultQuantity)
+            : null,
+        defaultDeliveryFee:
+          form.defaultDeliveryFee !== '' && form.defaultDeliveryFee !== null
+            ? Number(form.defaultDeliveryFee)
+            : 0,
         profileImage: files.profileImage || undefined,
         bannerImage: files.bannerImage || undefined,
       });
@@ -233,6 +248,51 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
           />{' '}
           Delivery
         </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kitchen defaults (auto-fill new dishes &amp; delivery orders)</legend>
+        <div className="cafe-form__row">
+          <div>
+            <label htmlFor="defaultPrepTimeMinutes">Default prep time (min)</label>
+            <input
+              id="defaultPrepTimeMinutes"
+              name="defaultPrepTimeMinutes"
+              type="number"
+              min="0"
+              max="1440"
+              placeholder="e.g. 30"
+              value={form.defaultPrepTimeMinutes}
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultQuantity">Default plates per dish</label>
+            <input
+              id="defaultQuantity"
+              name="defaultQuantity"
+              type="number"
+              min="0"
+              max="100000"
+              placeholder="e.g. 10"
+              value={form.defaultQuantity}
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultDeliveryFee">Default delivery fee (PKR)</label>
+            <input
+              id="defaultDeliveryFee"
+              name="defaultDeliveryFee"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 150"
+              value={form.defaultDeliveryFee}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
       </fieldset>
 
       <label htmlFor="profileImage">Profile image</label>
