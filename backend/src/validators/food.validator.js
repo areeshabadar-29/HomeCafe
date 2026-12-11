@@ -26,15 +26,28 @@ const optionalCategoryId = z
   .nullable()
   .optional();
 
+const optionalInt = (max) =>
+  z
+    .union([z.number(), z.string(), z.null()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === null || v === '') return undefined;
+      const n = Number(v);
+      return Number.isInteger(n) ? n : NaN;
+    })
+    .refine((v) => v === undefined || (!Number.isNaN(v) && v >= 0 && v <= max), {
+      message: `Must be a whole number between 0 and ${max}`,
+    });
+
 const foodFields = {
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
   description: z.string().trim().max(2000).optional(),
   ingredients: z.string().trim().max(1000).optional(),
   categoryId: optionalCategoryId,
   price,
-  preparationTimeMinutes: z.coerce.number().int().min(0).max(1440).optional(),
-  availableQuantity: z.coerce.number().int().min(0).max(100000).optional(),
-  dailyCapacity: z.coerce.number().int().min(0).max(100000).optional(),
+  preparationTimeMinutes: optionalInt(1440),
+  availableQuantity: optionalInt(100000),
+  dailyCapacity: optionalInt(100000),
   customizationConfig: z.union([z.string().max(3000), z.record(z.any())]).nullable().optional(),
   isEnabled: booleanish.optional(),
 };
@@ -76,6 +89,11 @@ const setQuantitySchema = z.object({
   body: z.object({ availableQuantity: z.coerce.number().int().min(0).max(100000) }),
 });
 
+const setAvailableTodaySchema = z.object({
+  params: z.object({ cafeId: cafeIdParam, foodId: foodIdParam }),
+  body: z.object({ available: booleanish }),
+});
+
 // Public single-food lookup — not café-scoped.
 const publicFoodIdSchema = z.object({
   params: z.object({ foodId: foodIdParam }),
@@ -88,5 +106,6 @@ module.exports = {
   foodIdParamSchema,
   setEnabledSchema,
   setQuantitySchema,
+  setAvailableTodaySchema,
   publicFoodIdSchema,
 };
