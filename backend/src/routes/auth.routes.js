@@ -6,6 +6,7 @@ const {
   registerSchema,
   loginSchema,
   claimSuperAdminSchema,
+  updatePreferencesSchema,
 } = require('../validators/auth.validator');
 
 const router = express.Router();
@@ -15,6 +16,12 @@ router.post('/login', validate(loginSchema), authController.login);
 router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', authenticate, authController.me);
+router.patch(
+  '/preferences',
+  authenticate,
+  validate(updatePreferencesSchema),
+  authController.updatePreferences
+);
 
 router.get('/super-admin/status', authController.superAdminStatus);
 router.post('/super-admin/claim', validate(claimSuperAdminSchema), authController.claimSuperAdmin);
