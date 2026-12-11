@@ -60,6 +60,23 @@ async function setFoodQuantity(cafeId, foodId, availableQuantity) {
   return data.data.food;
 }
 
+async function setFoodAvailableToday(cafeId, foodId, available) {
+  const { data } = await client.patch(`/cafes/${cafeId}/foods/${foodId}/available-today`, {
+    available,
+  });
+  return data.data.food;
+}
+
+async function duplicateFood(cafeId, foodId) {
+  const { data } = await client.post(`/cafes/${cafeId}/foods/${foodId}/duplicate`);
+  return data.data.food;
+}
+
+async function repeatYesterdaysMenu(cafeId) {
+  const { data } = await client.post(`/cafes/${cafeId}/foods/repeat-yesterday`);
+  return data.data; // { restoredCount, source, foods }
+}
+
 async function resetDailyStock(cafeId) {
   const { data } = await client.post(`/cafes/${cafeId}/foods/reset-stock`);
   return data.data.foods;
@@ -91,6 +108,9 @@ export default {
   updateFood,
   setFoodEnabled,
   setFoodQuantity,
+  setFoodAvailableToday,
+  duplicateFood,
+  repeatYesterdaysMenu,
   resetDailyStock,
   deleteFood,
   listPublicFoods,
