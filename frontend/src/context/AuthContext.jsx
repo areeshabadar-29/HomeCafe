@@ -77,6 +77,12 @@ function AuthProvider({ children }) {
     [applySession]
   );
 
+  const updatePreferences = useCallback(async (prefs) => {
+    const updatedUser = await authApi.updatePreferences(prefs);
+    setUser(updatedUser);
+    return updatedUser;
+  }, []);
+
   const value = {
     user,
     isAuthenticated: Boolean(user),
@@ -85,6 +91,7 @@ function AuthProvider({ children }) {
     login,
     logout,
     updateSession,
+    updatePreferences,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
