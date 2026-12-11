@@ -11,6 +11,34 @@ const booleanish = z
 
 const coordinate = z.coerce.number().finite();
 
+const optionalPositiveInt = (max, label) =>
+  z
+    .union([z.number(), z.string(), z.null()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null || v === '') return null;
+      const n = Number(v);
+      return Number.isInteger(n) ? n : NaN;
+    })
+    .refine((v) => v === undefined || v === null || (!Number.isNaN(v) && v >= 0 && v <= max), {
+      message: `${label} must be a whole number between 0 and ${max}`,
+    });
+
+const optionalMoney = (max, label) =>
+  z
+    .union([z.number(), z.string(), z.null()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null || v === '') return 0;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+    })
+    .refine((v) => v === undefined || (!Number.isNaN(v) && v >= 0 && v <= max), {
+      message: `${label} must be between 0 and ${max}`,
+    });
+
 const hexColor = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'Awning color must be a valid hex color (e.g. #C84B31)');
@@ -43,6 +71,9 @@ const cafeFields = {
   cutoffTime: timeString.nullable().optional(),
   supportsDelivery: booleanish.optional(),
   supportsPickup: booleanish.optional(),
+  defaultPrepTimeMinutes: optionalPositiveInt(1440, 'Default prep time'),
+  defaultQuantity: optionalPositiveInt(100000, 'Default quantity'),
+  defaultDeliveryFee: optionalMoney(100000, 'Default delivery fee'),
 };
 
 const createCafeSchema = z.object({
