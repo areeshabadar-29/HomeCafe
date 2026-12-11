@@ -22,6 +22,7 @@ import FoodDetailPage from './pages/FoodDetailPage.jsx';
 import CartPage from './pages/CartPage.jsx';
 import OrderHistoryPage from './pages/OrderHistoryPage.jsx';
 import OrderDetailPage from './pages/OrderDetailPage.jsx';
+import AddressesPage from './pages/AddressesPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import FeedbackPage from './pages/FeedbackPage.jsx';
 
@@ -72,6 +73,15 @@ function App() {
                         element={
                           <ProtectedRoute>
                             <OrderDetailPage />
+                          </ProtectedRoute>
+                        }
+                      />
+
+                      <Route
+                        path="/addresses"
+                        element={
+                          <ProtectedRoute>
+                            <AddressesPage />
                           </ProtectedRoute>
                         }
                       />
