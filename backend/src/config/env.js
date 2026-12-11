@@ -37,6 +37,12 @@ const env = {
     email: process.env.SUPER_ADMIN_EMAIL || '',
     passcode: process.env.SUPER_ADMIN_PASSCODE || '',
   },
+
+  ai: {
+    provider: (process.env.AI_PROVIDER || 'mock').toLowerCase(),
+    apiKey: process.env.AI_API_KEY || '',
+    model: process.env.AI_MODEL || 'gpt-4o-mini',
+  },
 };
 
 module.exports = env;
