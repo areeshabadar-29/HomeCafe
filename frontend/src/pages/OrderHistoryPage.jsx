@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
 import useCart from '../hooks/useCart';
+import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
 import { buildReorderCartItems } from '../utils/storefront';
@@ -10,6 +11,7 @@ import { buildReorderCartItems } from '../utils/storefront';
 function OrderHistoryPage() {
   const navigate = useNavigate();
   const { replaceCartWithReorder } = useCart();
+  const { unreadByOrder } = useSocket();
 
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,6 +100,11 @@ function OrderHistoryPage() {
                   </p>
                 </div>
                 <div className="order-list__right">
+                  {unreadByOrder[order.id] > 0 && (
+                    <span className="topbar-badge tabular-nums" title="Unread chat messages">
+                      {unreadByOrder[order.id]} new msg
+                    </span>
+                  )}
                   <span className="tabular-nums">{formatCurrency(order.total)}</span>
                   <OrderStatusBadge status={order.status} />
                 </div>
