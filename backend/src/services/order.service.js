@@ -45,11 +45,16 @@ function toPublicOrder(order) {
     orderNumber: order.orderNumber || 101,
     status: order.status,
     fulfillmentType: order.fulfillmentType,
+    paymentMethod: order.paymentMethod || 'CASH_ON_DELIVERY',
     deliveryAddress: order.deliveryAddress,
+    deliveryLat: order.deliveryLat ?? null,
+    deliveryLng: order.deliveryLng ?? null,
+    deliveryNote: order.deliveryNote || null,
     deliverySlot: order.deliverySlot || null,
     scheduledDate: order.scheduledDate || null,
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount || 0),
+    deliveryFee: Number(order.deliveryFee || 0),
     total: Number(order.total),
     promoCode: order.promoCode || null,
     notes: order.notes,
@@ -178,12 +183,32 @@ function resolveItemCustomizations(food, requested = {}) {
 
 async function createOrder(
   customerId,
-  { cafeId, items, fulfillmentType, deliveryAddress, deliverySlot, scheduledDate, notes, promoCode }
+  {
+    cafeId,
+    items,
+    fulfillmentType,
+    paymentMethod,
+    addressId,
+    deliveryAddress,
+    deliveryLat,
+    deliveryLng,
+    deliveryNote,
+    deliverySlot,
+    scheduledDate,
+    notes,
+    promoCode,
+  }
 ) {
-  const cafe = await prisma.cafe.findUnique({
-    where: { id: cafeId },
-    include: { subscription: true },
-  });
+  const [cafe, customerRecord] = await Promise.all([
+    prisma.cafe.findUnique({
+      where: { id: cafeId },
+      include: { subscription: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: customerId },
+      select: { defaultPaymentMethod: true },
+    }),
+  ]);
 
   if (!cafe || !cafe.isActive || cafe.status !== CAFE_STATUS.APPROVED) {
     throw ApiError.notFound('Café not found or currently unavailable');
@@ -195,6 +220,29 @@ async function createOrder(
   if (fulfillmentType === 'PICKUP' && !cafe.supportsPickup) {
     throw ApiError.badRequest('This café does not offer pickup');
   }
+
+  let resolvedDeliveryAddress = fulfillmentType === 'DELIVERY' ? deliveryAddress || null : null;
+  let resolvedDeliveryLat = fulfillmentType === 'DELIVERY' ? deliveryLat ?? null : null;
+  let resolvedDeliveryLng = fulfillmentType === 'DELIVERY' ? deliveryLng ?? null : null;
+  let resolvedDeliveryNote = fulfillmentType === 'DELIVERY' ? deliveryNote || null : null;
+
+  if (fulfillmentType === 'DELIVERY' && addressId) {
+    const savedAddress = await prisma.address.findUnique({ where: { id: addressId } });
+    if (!savedAddress || savedAddress.userId !== customerId) {
+      throw ApiError.forbidden('Selected delivery address does not belong to your account');
+    }
+    resolvedDeliveryAddress = savedAddress.addressText;
+    resolvedDeliveryLat = savedAddress.lat ?? resolvedDeliveryLat;
+    resolvedDeliveryLng = savedAddress.lng ?? resolvedDeliveryLng;
+    resolvedDeliveryNote = resolvedDeliveryNote || savedAddress.deliveryNote || null;
+  }
+
+  if (fulfillmentType === 'DELIVERY' && !resolvedDeliveryAddress) {
+    throw ApiError.badRequest('A delivery address is required for delivery orders');
+  }
+
+  const resolvedPaymentMethod =
+    paymentMethod || customerRecord?.defaultPaymentMethod || 'CASH_ON_DELIVERY';
 
   const todayKey = getLocalDateKey();
   const targetDate = scheduledDate || todayKey;
@@ -291,7 +339,9 @@ async function createOrder(
     const discountAmount = activePromo
       ? round2((subtotal * activePromo.discountPercent) / 100)
       : 0;
-    const total = round2(Math.max(0, subtotal - discountAmount));
+    const deliveryFee =
+      fulfillmentType === 'DELIVERY' ? round2(Number(cafe.defaultDeliveryFee || 0)) : 0;
+    const total = round2(Math.max(0, subtotal - discountAmount) + deliveryFee);
 
     const existingCount = await tx.order.count({ where: { cafeId } });
 
@@ -302,11 +352,16 @@ async function createOrder(
         cafeId,
         status: ORDER_STATUS.PLACED,
         fulfillmentType,
-        deliveryAddress: fulfillmentType === 'DELIVERY' ? deliveryAddress : null,
+        paymentMethod: resolvedPaymentMethod,
+        deliveryAddress: resolvedDeliveryAddress,
+        deliveryLat: resolvedDeliveryLat,
+        deliveryLng: resolvedDeliveryLng,
+        deliveryNote: resolvedDeliveryNote,
         deliverySlot: deliverySlot || null,
         scheduledDate: targetDate,
         subtotal,
         discountAmount,
+        deliveryFee,
         total,
         promoCode: activePromo ? activePromo.code : null,
         notes,
