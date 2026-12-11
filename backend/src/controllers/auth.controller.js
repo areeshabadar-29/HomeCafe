@@ -59,6 +59,11 @@ const me = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Current user', { user });
 });
 
+const updatePreferences = asyncHandler(async (req, res) => {
+  const user = await authService.updatePreferences(req.user.id, req.body);
+  sendSuccess(res, 200, 'Preferences updated', { user });
+});
+
 const superAdminStatus = asyncHandler(async (req, res) => {
   const status = await authService.getSuperAdminBootstrapStatus();
   sendSuccess(res, 200, 'Super Admin status', status);
@@ -76,6 +81,7 @@ module.exports = {
   refresh,
   logout,
   me,
+  updatePreferences,
   superAdminStatus,
   claimSuperAdmin,
 };
