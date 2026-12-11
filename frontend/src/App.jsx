@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { SocketProvider } from './context/SocketContext.jsx';
 import { CafeProvider } from './context/CafeContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { LocationProvider } from './context/LocationContext.jsx';
@@ -39,7 +40,8 @@ function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <CafeProvider>
+        <SocketProvider>
+          <CafeProvider>
           <CartProvider>
             <LocationProvider>
               <OwnerSidebarProvider>
@@ -147,7 +149,8 @@ function App() {
               </OwnerSidebarProvider>
             </LocationProvider>
           </CartProvider>
-        </CafeProvider>
+          </CafeProvider>
+        </SocketProvider>
       </AuthProvider>
     </ThemeProvider>
   );
