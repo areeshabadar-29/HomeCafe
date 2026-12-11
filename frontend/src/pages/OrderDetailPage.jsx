@@ -5,7 +5,9 @@ import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
 import driverApi from '../api/driver.api';
 import useCart from '../hooks/useCart';
+import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
+import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import StarRating from '../components/common/StarRating.jsx';
 import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatcher.jsx';
 import { canCustomerCancel } from '../utils/orderStatus';
@@ -190,8 +192,11 @@ function OrderDetailPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const { replaceCartWithReorder } = useCart();
+  const { socket, unreadByOrder } = useSocket();
 
   const [order, setOrder] = useState(null);
+  const [liveDriverLoc, setLiveDriverLoc] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -253,12 +258,43 @@ function OrderDetailPage() {
     load(false);
   }, [load]);
 
-  // Real-time 4s polling while the order is active
+  // Real-time Socket.IO room for live order status and driver location updates
+  useEffect(() => {
+    if (!socket || !orderId) return undefined;
+
+    socket.emit('order:join', { orderId });
+
+    function handleOrderStatus(payload) {
+      if (payload?.orderId === orderId) {
+        load(true);
+      }
+    }
+
+    function handleDriverLocation(payload) {
+      if (payload?.orderId === orderId && payload.lat != null && payload.lng != null) {
+        setLiveDriverLoc({
+          lat: payload.lat,
+          lng: payload.lng,
+          updatedAt: payload.updatedAt,
+        });
+      }
+    }
+
+    socket.on('order:status', handleOrderStatus);
+    socket.on('driver:location', handleDriverLocation);
+    return () => {
+      socket.emit('order:leave', { orderId });
+      socket.off('order:status', handleOrderStatus);
+      socket.off('driver:location', handleDriverLocation);
+    };
+  }, [socket, orderId, load]);
+
+  // Fallback polling while active (longer interval now that Socket.IO pushes live updates)
   useEffect(() => {
     if (!order || !ACTIVE_STATUSES.includes(order.status)) return;
     const timer = setInterval(() => {
       load(true);
-    }, 4000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [order, load]);
 
@@ -513,6 +549,27 @@ function OrderDetailPage() {
                   {order.delivery.driver.plateNumber || 'N/A'}
                   {order.delivery.driver.phone ? ` · Phone: ${order.delivery.driver.phone}` : ''}
                 </p>
+                {(liveDriverLoc ||
+                  (order.delivery.driver.lastLat != null &&
+                    order.delivery.driver.lastLng != null)) && (
+                  <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
+                    Live location:{' '}
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${
+                        liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                      }&mlon=${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}#map=16/${
+                        liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                      }/${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-link tabular-nums"
+                    >
+                      {Number(liveDriverLoc?.lat ?? order.delivery.driver.lastLat).toFixed(4)},{' '}
+                      {Number(liveDriverLoc?.lng ?? order.delivery.driver.lastLng).toFixed(4)} (View
+                      on map)
+                    </a>
+                  </p>
+                )}
                 {order.delivery.feeStatus === 'PROPOSED' && order.delivery.proposedFee != null && (
                   <div className="driver-fee-proposal" style={{ marginTop: '8px' }}>
                     <p style={{ margin: '0 0 6px' }}>
@@ -603,6 +660,18 @@ function OrderDetailPage() {
             <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                className="btn-primary"
+                onClick={() => setChatOpen((prev) => !prev)}
+              >
+                {chatOpen ? 'Hide chat' : 'Message kitchen / driver'}
+                {unreadByOrder[order.id] > 0 && (
+                  <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
+                    {unreadByOrder[order.id]}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
                 className="btn-forest"
                 disabled={reordering}
                 onClick={handleReorder}
@@ -640,6 +709,14 @@ function OrderDetailPage() {
                 ))}
             </div>
           </section>
+
+          {chatOpen && (
+            <OrderChatPanel
+              orderId={order.id}
+              title={`Chat · Order #${order.orderNumber}`}
+              onClose={() => setChatOpen(false)}
+            />
+          )}
 
           {/* Post-delivery 1–5 star rating with quick tags */}
           {order.status === 'DELIVERED' && (
