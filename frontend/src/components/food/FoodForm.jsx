@@ -40,10 +40,28 @@ function parseExtrasText(raw) {
  * place. onSubmit receives a flat object; `image` is a File when the user
  * picked one.
  */
-function FoodForm({ initialValues, categories = [], onSubmit, onCancel, submitLabel = 'Save' }) {
+function FoodForm({
+  initialValues,
+  cafeDefaults,
+  categories = [],
+  onSubmit,
+  onCancel,
+  submitLabel = 'Save',
+}) {
   const initialCustom = initialValues?.customizationOptions || {};
+  const defaultPrefills = !initialValues
+    ? {
+        preparationTimeMinutes:
+          cafeDefaults?.defaultPrepTimeMinutes != null
+            ? String(cafeDefaults.defaultPrepTimeMinutes)
+            : '',
+        availableQuantity:
+          cafeDefaults?.defaultQuantity != null ? String(cafeDefaults.defaultQuantity) : '10',
+      }
+    : {};
   const [form, setForm] = useState({
     ...EMPTY,
+    ...defaultPrefills,
     ...(initialValues || {}),
     spiceText: (initialCustom.spiceLevels || []).join(', '),
     extrasText: formatExtrasText(initialCustom.extras || []),
