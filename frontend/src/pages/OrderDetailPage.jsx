@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
+import driverApi from '../api/driver.api';
 import useCart from '../hooks/useCart';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
 import StarRating from '../components/common/StarRating.jsx';
@@ -12,22 +13,34 @@ import { formatCurrency, formatDate } from '../utils/format';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
 import { formatPaymentMethod } from '../utils/savedDetails';
 
-const TRACKER_STEPS = [
+const PICKUP_TRACKER_STEPS = [
   { key: 'PLACED', label: 'Order placed' },
   { key: 'ACCEPTED', label: 'Accepted by kitchen' },
   { key: 'COOKING', label: 'Cooking now' },
-  { key: 'READY', label: 'Ready for pickup / delivery' },
+  { key: 'READY', label: 'Ready for pickup' },
   { key: 'DELIVERED', label: 'Delivered' },
 ];
 
-const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'COOKING', 'READY'];
+const DELIVERY_TRACKER_STEPS = [
+  { key: 'PLACED', label: 'Order placed' },
+  { key: 'ACCEPTED', label: 'Accepted by kitchen' },
+  { key: 'COOKING', label: 'Cooking now' },
+  { key: 'READY', label: 'Ready for delivery' },
+  { key: 'ASSIGNED', label: 'Driver assigned' },
+  { key: 'PICKED_UP', label: 'Picked up · On the way' },
+  { key: 'DELIVERED', label: 'Delivered' },
+];
+
+const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'COOKING', 'READY', 'ASSIGNED', 'PICKED_UP'];
 const QUICK_REVIEW_TAGS = ['Tasty', 'On time', 'Good portion'];
 
 const POT_FILL_BY_STATUS = {
-  PLACED: 22,
-  ACCEPTED: 44,
-  COOKING: 70,
-  READY: 92,
+  PLACED: 18,
+  ACCEPTED: 35,
+  COOKING: 58,
+  READY: 76,
+  ASSIGNED: 84,
+  PICKED_UP: 94,
   DELIVERED: 100,
   CANCELLED: 0,
   REJECTED: 0,
@@ -43,6 +56,10 @@ function getTrackerHeadline(status) {
       return 'Your food is simmering';
     case 'READY':
       return 'Packed and ready!';
+    case 'ASSIGNED':
+      return 'Driver is heading to the kitchen';
+    case 'PICKED_UP':
+      return 'Driver picked up your meal — on the way!';
     case 'DELIVERED':
       return 'Enjoy your meal';
     case 'CANCELLED':
@@ -181,6 +198,7 @@ function OrderDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [reorderNotice, setReorderNotice] = useState('');
+  const [respondingFee, setRespondingFee] = useState(false);
 
   // Browser notification permission state
   const [notifPermission, setNotifPermission] = useState(() =>
@@ -303,6 +321,19 @@ function OrderDetailPage() {
     }
   }
 
+  async function handleRespondProposedFee(decision) {
+    setRespondingFee(true);
+    setError('');
+    try {
+      await driverApi.respondToProposedFee(orderId, decision);
+      await load(true);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update delivery fee proposal.');
+    } finally {
+      setRespondingFee(false);
+    }
+  }
+
   function toggleTag(tag) {
     setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
@@ -347,7 +378,9 @@ function OrderDetailPage() {
     );
   }
 
-  const activeIdx = TRACKER_STEPS.findIndex((s) => s.key === order.status);
+  const trackerSteps =
+    order.fulfillmentType === 'DELIVERY' ? DELIVERY_TRACKER_STEPS : PICKUP_TRACKER_STEPS;
+  const activeIdx = trackerSteps.findIndex((s) => s.key === order.status);
   const isTerminalNegative = order.status === 'CANCELLED' || order.status === 'REJECTED';
   const menuLink = order.cafe?.slug
     ? `/cafe/${order.cafe.slug}`
@@ -408,7 +441,7 @@ function OrderDetailPage() {
 
           {!isTerminalNegative ? (
             <ol className="tracker-steps">
-              {TRACKER_STEPS.map((step, index) => {
+              {trackerSteps.map((step, index) => {
                 let state = 'next';
                 let stateLabel = 'Next';
                 if (activeIdx > index || order.status === 'DELIVERED') {
@@ -468,6 +501,47 @@ function OrderDetailPage() {
             {order.deliveryAddress && <p>Delivering to: {order.deliveryAddress}</p>}
             {order.deliveryNote && <p className="cafe-card__meta">Delivery note: {order.deliveryNote}</p>}
             {order.notes && <p>Note: {order.notes}</p>}
+
+            {order.delivery?.driver && (
+              <div className="driver-info-card" role="region" aria-label="Delivery driver details">
+                <div className="section-header" style={{ marginBottom: '4px' }}>
+                  <strong>Delivery driver: {order.delivery.driver.name}</strong>
+                  <OrderStatusBadge status={order.delivery.status} />
+                </div>
+                <p className="cafe-card__meta" style={{ margin: 0 }}>
+                  Vehicle: {order.delivery.driver.vehicleType || 'Vehicle'} · Plate{' '}
+                  {order.delivery.driver.plateNumber || 'N/A'}
+                  {order.delivery.driver.phone ? ` · Phone: ${order.delivery.driver.phone}` : ''}
+                </p>
+                {order.delivery.feeStatus === 'PROPOSED' && order.delivery.proposedFee != null && (
+                  <div className="driver-fee-proposal" style={{ marginTop: '8px' }}>
+                    <p style={{ margin: '0 0 6px' }}>
+                      Driver proposed a delivery fee of{' '}
+                      <strong>{formatCurrency(order.delivery.proposedFee)}</strong> (current:{' '}
+                      {formatCurrency(order.delivery.deliveryFee)}).
+                    </p>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn-forest btn-compact"
+                        disabled={respondingFee}
+                        onClick={() => handleRespondProposedFee('ACCEPT')}
+                      >
+                        Accept fee
+                      </button>
+                      <button
+                        type="button"
+                        className="button--secondary btn-compact"
+                        disabled={respondingFee}
+                        onClick={() => handleRespondProposedFee('REJECT')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="cart-lines" style={{ marginTop: '1rem' }}>
               {order.items.map((item) => {
