@@ -1,13 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import driverApi from '../api/driver.api';
+import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
+import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatPaymentMethod } from '../utils/savedDetails';
 
 function DriverDashboardPage() {
+  const { socket, unreadByOrder } = useSocket();
   const [profile, setProfile] = useState(null);
   const [pool, setPool] = useState([]);
   const [deliveries, setDeliveries] = useState([]);
+  const [openChatOrderId, setOpenChatOrderId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState(null);
@@ -42,6 +46,18 @@ function DriverDashboardPage() {
   useEffect(() => {
     loadAll(false);
   }, [loadAll]);
+
+  // Live Socket.IO updates for assigned deliveries
+  useEffect(() => {
+    if (!socket) return undefined;
+    function handleOrderStatus() {
+      loadAll(true);
+    }
+    socket.on('order:status', handleOrderStatus);
+    return () => {
+      socket.off('order:status', handleOrderStatus);
+    };
+  }, [socket, loadAll]);
 
   // Poll pool & active deliveries every 8s while approved and online
   useEffect(() => {
@@ -359,7 +375,32 @@ function DriverDashboardPage() {
                       {busyOrderId === d.orderId ? 'Updating…' : 'Mark Delivered'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="button--secondary driver-big-btn"
+                    onClick={() =>
+                      setOpenChatOrderId((prev) => (prev === d.orderId ? null : d.orderId))
+                    }
+                  >
+                    {openChatOrderId === d.orderId ? 'Hide chat' : 'Chat with customer'}
+                    {unreadByOrder[d.orderId] > 0 && (
+                      <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
+                        {unreadByOrder[d.orderId]}
+                      </span>
+                    )}
+                  </button>
                 </div>
+
+                {openChatOrderId === d.orderId && (
+                  <div style={{ marginTop: '12px' }}>
+                    <OrderChatPanel
+                      orderId={d.orderId}
+                      defaultType="CUSTOMER_DRIVER"
+                      title={`Chat · Order #${d.orderNumber} (${d.customer?.name || 'Customer'})`}
+                      onClose={() => setOpenChatOrderId(null)}
+                    />
+                  </div>
+                )}
               </article>
             ))}
           </div>
