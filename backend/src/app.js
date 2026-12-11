@@ -21,6 +21,8 @@ const orderRoutes = require('./routes/order.routes');
 const adminRoutes = require('./routes/admin.routes');
 const feedbackRoutes = require('./routes/feedback.routes');
 const addressRoutes = require('./routes/address.routes');
+const driverRoutes = require('./routes/driver.routes');
+const notificationRoutes = require('./routes/notification.routes');
 const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
@@ -95,6 +97,8 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/addresses', addressRoutes);
+app.use('/api/drivers', driverRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // --- Serve built React frontend + SPA fallback ---
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
