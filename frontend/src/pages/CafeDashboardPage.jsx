@@ -84,6 +84,7 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [newlyArrivedIds, setNewlyArrivedIds] = useState([]);
   const [togglingPause, setTogglingPause] = useState(false);
   const [resettingStock, setResettingStock] = useState(false);
+  const [repeatingYesterday, setRepeatingYesterday] = useState(false);
   const [quickCutoff, setQuickCutoff] = useState('');
   const [quickPickup, setQuickPickup] = useState(true);
   const [quickDelivery, setQuickDelivery] = useState(false);
@@ -280,6 +281,63 @@ function CafeDashboardPage({ section = 'rail' }) {
       setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update daily stock.');
+    }
+  }
+
+  async function handleToggleAvailableToday(food, available) {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await menuApi.setFoodAvailableToday(cafeId, food.id, available);
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      setNotice(
+        available
+          ? `"${updated.name}" is now available today (${updated.availableQuantity} plates).`
+          : `"${updated.name}" marked sold out.`
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update dish availability.');
+    }
+  }
+
+  async function handleDuplicateFood(food) {
+    setError('');
+    setNotice('');
+    try {
+      const cloned = await menuApi.duplicateFood(cafeId, food.id);
+      setFoods((prev) => [cloned, ...prev]);
+      setNotice(`Duplicated "${food.name}" as "${cloned.name}".`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not duplicate dish.');
+    }
+  }
+
+  async function handleRepeatYesterday() {
+    setRepeatingYesterday(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await menuApi.repeatYesterdaysMenu(cafeId);
+      setFoods(result.foods || []);
+      if (result.restoredCount === 0) {
+        setNotice('No saved dishes found to repeat yet.');
+      } else {
+        const fromText =
+          result.source === 'yesterday'
+            ? "yesterday's menu"
+            : result.source === 'recent_orders'
+              ? 'your most recent orders'
+              : 'your saved menu library';
+        setNotice(
+          `Restored ${result.restoredCount} ${
+            result.restoredCount === 1 ? 'dish' : 'dishes'
+          } from ${fromText} for today.`
+        );
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not repeat yesterday's menu.");
+    } finally {
+      setRepeatingYesterday(false);
     }
   }
 
@@ -874,6 +932,14 @@ function CafeDashboardPage({ section = 'rail' }) {
                 <button
                   type="button"
                   className="btn-forest"
+                  disabled={repeatingYesterday || foods.length === 0}
+                  onClick={handleRepeatYesterday}
+                >
+                  {repeatingYesterday ? 'Restoring…' : "Repeat yesterday's menu"}
+                </button>
+                <button
+                  type="button"
+                  className="button--secondary"
                   disabled={resettingStock || foods.length === 0}
                   onClick={handleResetDailyStock}
                 >
@@ -888,6 +954,10 @@ function CafeDashboardPage({ section = 'rail' }) {
             {addingFood && (
               <div style={{ marginTop: '1rem' }}>
                 <FoodForm
+                  cafeDefaults={{
+                    defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+                    defaultQuantity: cafe.defaultQuantity,
+                  }}
                   categories={categories}
                   onSubmit={handleCreateFood}
                   onCancel={() => setAddingFood(false)}
@@ -936,6 +1006,8 @@ function CafeDashboardPage({ section = 'rail' }) {
                       setEditingFood(f);
                     }}
                     onToggleEnabled={handleToggleFoodEnabled}
+                    onToggleAvailableToday={handleToggleAvailableToday}
+                    onDuplicate={handleDuplicateFood}
                     onQuantityChange={handleFoodQuantityChange}
                     onDelete={handleDeleteFood}
                   />
@@ -1455,6 +1527,18 @@ function CafeDashboardPage({ section = 'rail' }) {
                 cutoffTime: cafe.cutoffTime || '',
                 supportsDelivery: cafe.supportsDelivery,
                 supportsPickup: cafe.supportsPickup,
+                defaultPrepTimeMinutes:
+                  cafe.defaultPrepTimeMinutes !== null && cafe.defaultPrepTimeMinutes !== undefined
+                    ? String(cafe.defaultPrepTimeMinutes)
+                    : '',
+                defaultQuantity:
+                  cafe.defaultQuantity !== null && cafe.defaultQuantity !== undefined
+                    ? String(cafe.defaultQuantity)
+                    : '',
+                defaultDeliveryFee:
+                  cafe.defaultDeliveryFee !== null && cafe.defaultDeliveryFee !== undefined
+                    ? String(cafe.defaultDeliveryFee)
+                    : '0',
               }}
               onSubmit={handleCafeUpdate}
               submitLabel="Save kitchen changes"
