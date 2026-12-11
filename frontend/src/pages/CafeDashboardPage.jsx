@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useCafe from '../hooks/useCafe';
 import { useOwnerSidebar } from '../context/OwnerSidebarContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 import cafeApi from '../api/cafe.api';
 import menuApi from '../api/menu.api';
 import orderApi from '../api/order.api';
@@ -17,6 +18,7 @@ import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
 import OwnerOrderBoard from '../components/order/OwnerOrderBoard.jsx';
 import KitchenPrepList from '../components/order/KitchenPrepList.jsx';
+import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import PlanMeter from '../components/subscription/PlanMeter.jsx';
 import SubscriptionCheckoutModal from '../components/subscription/SubscriptionCheckoutModal.jsx';
 import { playNewOrderChime } from '../utils/kitchenAudio';
@@ -43,6 +45,7 @@ const QUICK_POPUP_TEMPLATES = [
 function CafeDashboardPage({ section = 'rail' }) {
   const { cafe, hasCafe, loading, loadMyCafe, updateCafe, setActiveState } = useCafe();
   const { collapsed } = useOwnerSidebar();
+  const { socket, unreadByOrder } = useSocket();
   const navigate = useNavigate();
 
   const tab = section;
@@ -62,6 +65,7 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [foods, setFoods] = useState([]);
   const [reviewsData, setReviewsData] = useState(null);
   const [drivers, setDrivers] = useState([]);
+  const [chatOrder, setChatOrder] = useState(null);
 
   const [popupDraft, setPopupDraft] = useState('');
   const [savingPopup, setSavingPopup] = useState(false);
@@ -198,6 +202,18 @@ function CafeDashboardPage({ section = 'rail' }) {
     knownOrderIdsRef.current = null;
     loadDashboardData();
   }, [loadDashboardData]);
+
+  // Live Socket.IO order status updates for the owner
+  useEffect(() => {
+    if (!socket || !cafeId) return undefined;
+    function handleOrderStatus() {
+      loadDashboardData();
+    }
+    socket.on('order:status', handleOrderStatus);
+    return () => {
+      socket.off('order:status', handleOrderStatus);
+    };
+  }, [socket, cafeId, loadDashboardData]);
 
   // Poll incoming orders every 5s while on the Order Rail tab
   useEffect(() => {
@@ -757,12 +773,14 @@ function CafeDashboardPage({ section = 'rail' }) {
             cafe={cafe}
             orders={orders}
             drivers={drivers}
+            unreadByOrder={unreadByOrder}
             analytics={analytics}
             planName={planName}
             busyId={busyId}
             onTransitionOrder={handleOrderTransition}
             onAssignDriver={handleAssignDriver}
             onRespondProposedFee={handleRespondProposedFee}
+            onOpenChat={setChatOrder}
             onRefresh={loadDashboardData}
             onOpenSubscription={() => navigateTab('subscription')}
             onTogglePauseOrders={handleTogglePauseOrders}
@@ -775,6 +793,15 @@ function CafeDashboardPage({ section = 'rail' }) {
             onDismissNewOrderBanner={() => setNewOrderBanner('')}
             newlyArrivedIds={newlyArrivedIds}
           />
+
+          {chatOrder && (
+            <OrderChatPanel
+              orderId={chatOrder.id}
+              defaultType="CUSTOMER_OWNER"
+              title={`Chat · Order #${chatOrder.orderNumber} (${chatOrder.customer?.name || 'Customer'})`}
+              onClose={() => setChatOrder(null)}
+            />
+          )}
 
           <KitchenPrepList orders={orders} />
 
