@@ -46,12 +46,14 @@ function OwnerOrderBoard({
   cafe,
   orders,
   drivers = [],
+  unreadByOrder = {},
   analytics,
   planName,
   busyId,
   onTransitionOrder,
   onAssignDriver,
   onRespondProposedFee,
+  onOpenChat,
   onRefresh,
   onOpenSubscription,
   onTogglePauseOrders,
@@ -185,6 +187,23 @@ function OwnerOrderBoard({
           {o.notes && <p className="rail-card__note">Note: {o.notes}</p>}
 
           <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+
+          {onOpenChat && (
+            <div style={{ marginBottom: '6px' }}>
+              <button
+                type="button"
+                className="rail-btn-secondary"
+                onClick={() => onOpenChat(o)}
+              >
+                Chat with customer
+                {unreadByOrder[o.id] > 0 && (
+                  <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
+                    {unreadByOrder[o.id]}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
 
           {columnKey === 'new' && (
             <div className="rail-card__actions">
