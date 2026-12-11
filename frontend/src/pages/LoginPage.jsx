@@ -28,6 +28,8 @@ function LoginPage() {
         navigate('/admin', { replace: true });
       } else if (loggedInUser.role === 'CAFE_OWNER') {
         navigate('/owner/orders', { replace: true });
+      } else if (loggedInUser.role === 'DRIVER') {
+        navigate('/driver', { replace: true });
       } else {
         navigate('/browse', { replace: true });
       }
@@ -78,7 +80,8 @@ function LoginPage() {
 
         <div className="auth-card__footer">
           <p>
-            New to HomeCafe? <Link to="/register">Create an account</Link>
+            New to HomeCafe? <Link to="/register">Create an account</Link> ·{' '}
+            <Link to="/driver/signup">Drive with us</Link>
           </p>
           <p>
             Platform operator? <Link to="/admin">Super Admin Console</Link>
