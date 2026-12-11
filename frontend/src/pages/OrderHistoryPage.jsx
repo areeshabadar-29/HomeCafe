@@ -108,7 +108,7 @@ function OrderHistoryPage() {
                 disabled={reorderingId === order.id}
                 onClick={() => handleReorder(order)}
               >
-                {reorderingId === order.id ? 'Adding…' : 'Reorder'}
+                {reorderingId === order.id ? 'Adding…' : 'Order again'}
               </button>
             </div>
           ))}
