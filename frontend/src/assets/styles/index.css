@@ -5396,5 +5396,93 @@ html[data-theme='dark'] .pro-locked-preview__overlay {
   color: var(--color-error-text);
 }
 
+/* --- Phase 3: Real-Time Order Chat Panel --- */
+.chat-panel {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-panel__messages {
+  margin-top: 10px;
+  padding: 10px;
+  min-height: 150px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-soft);
+  background: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-bubble {
+  max-width: 82%;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-bubble--mine {
+  align-self: flex-end;
+  background: var(--color-forest);
+  color: #fffbf5;
+}
+
+.chat-bubble--theirs {
+  align-self: flex-start;
+  background: var(--color-surface-warm);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.chat-bubble__sender {
+  font-size: 0.74rem;
+  opacity: 0.85;
+}
+
+.chat-bubble__text {
+  margin: 0;
+  font-size: 0.92rem;
+  word-break: break-word;
+}
+
+.chat-bubble__meta {
+  font-size: 0.7rem;
+  opacity: 0.75;
+  align-self: flex-end;
+}
+
+.chat-panel__form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-panel__form input {
+  flex: 1;
+  margin-top: 0;
+  min-height: 44px;
+}
+
+.chat-panel__form button {
+  margin-top: 0;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+
 
 
