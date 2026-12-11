@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { PAYMENT_METHOD_LIST } = require('../constants/savedDetails');
 
 const registerSchema = z.object({
   body: z.object({
@@ -31,4 +32,21 @@ const claimSuperAdminSchema = z.object({
   }),
 });
 
-module.exports = { registerSchema, loginSchema, claimSuperAdminSchema };
+const updatePreferencesSchema = z.object({
+  body: z.object({
+    defaultPaymentMethod: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine((v) => PAYMENT_METHOD_LIST.includes(v), {
+        message: `Payment method must be one of: ${PAYMENT_METHOD_LIST.join(', ')}`,
+      }),
+  }),
+});
+
+module.exports = {
+  registerSchema,
+  loginSchema,
+  claimSuperAdminSchema,
+  updatePreferencesSchema,
+};
