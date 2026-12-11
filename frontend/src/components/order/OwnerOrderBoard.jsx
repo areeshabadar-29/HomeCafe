@@ -45,10 +45,13 @@ const COLUMN_TARGET_STATUS = {
 function OwnerOrderBoard({
   cafe,
   orders,
+  drivers = [],
   analytics,
   planName,
   busyId,
   onTransitionOrder,
+  onAssignDriver,
+  onRespondProposedFee,
   onRefresh,
   onOpenSubscription,
   onTogglePauseOrders,
@@ -65,12 +68,17 @@ function OwnerOrderBoard({
   const [dragOrderStatus, setDragOrderStatus] = useState(null);
   const [hoverCol, setHoverCol] = useState(null);
   const [dragHint, setDragHint] = useState('');
+  const [selectedDriverByOrder, setSelectedDriverByOrder] = useState({});
 
   const todayKey = getLocalDateKey();
 
+  const assignableDrivers = drivers.filter((d) => d.approvedForThisCafe);
+
   const newOrders = orders.filter((o) => o.status === 'PLACED' || o.status === 'ACCEPTED');
   const cookingOrders = orders.filter((o) => o.status === 'COOKING');
-  const readyOrders = orders.filter((o) => o.status === 'READY');
+  const readyOrders = orders.filter(
+    (o) => o.status === 'READY' || o.status === 'ASSIGNED' || o.status === 'PICKED_UP'
+  );
   const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
   const closedOrders = orders.filter(
     (o) => o.status === 'REJECTED' || o.status === 'CANCELLED'
@@ -223,15 +231,85 @@ function OwnerOrderBoard({
           )}
 
           {columnKey === 'ready' && (
-            <div className="rail-card__actions">
-              <button
-                type="button"
-                className="rail-btn-primary"
-                disabled={busyId === o.id}
-                onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
-              >
-                Mark delivered
-              </button>
+            <div className="rail-card__actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              {o.delivery?.driver ? (
+                <div className="rail-driver-box">
+                  <strong>
+                    Driver: {o.delivery.driver.name} ({o.status === 'PICKED_UP' ? 'Picked up' : 'Assigned'})
+                  </strong>
+                  <small>
+                    {o.delivery.driver.vehicleType} · {o.delivery.driver.plateNumber}
+                  </small>
+                  {o.delivery.feeStatus === 'PROPOSED' && o.delivery.proposedFee != null && onRespondProposedFee && (
+                    <div style={{ marginTop: '6px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <small style={{ width: '100%' }}>
+                        Proposed fee: {formatCurrency(o.delivery.proposedFee)}
+                      </small>
+                      <button
+                        type="button"
+                        className="rail-btn-primary"
+                        disabled={busyId === o.id}
+                        onClick={() => onRespondProposedFee(o.id, 'ACCEPT')}
+                      >
+                        Accept fee
+                      </button>
+                      <button
+                        type="button"
+                        className="rail-btn-secondary"
+                        disabled={busyId === o.id}
+                        onClick={() => onRespondProposedFee(o.id, 'REJECT')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {o.fulfillmentType === 'DELIVERY' && onAssignDriver && (
+                    <div className="rail-assign-row">
+                      <select
+                        aria-label={`Select driver for order ${o.orderNumber}`}
+                        value={selectedDriverByOrder[o.id] || ''}
+                        onChange={(e) =>
+                          setSelectedDriverByOrder((prev) => ({
+                            ...prev,
+                            [o.id]: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">
+                          {assignableDrivers.length > 0
+                            ? 'Pick approved driver…'
+                            : 'No approved drivers yet'}
+                        </option>
+                        {assignableDrivers.map((d) => (
+                          <option key={d.userId} value={d.userId}>
+                            {d.name} ({d.vehicleType}
+                            {d.isOnline ? ' · Online' : ' · Offline'})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="rail-btn-secondary"
+                        disabled={busyId === o.id || !selectedDriverByOrder[o.id]}
+                        onClick={() => onAssignDriver(o.id, selectedDriverByOrder[o.id])}
+                      >
+                        Assign driver
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="rail-btn-primary"
+                    disabled={busyId === o.id}
+                    onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
+                  >
+                    Mark delivered
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -242,7 +320,7 @@ function OwnerOrderBoard({
   const columns = [
     { key: 'new', title: 'New', items: newOrders, emptyText: 'No incoming orders' },
     { key: 'cooking', title: 'Cooking', items: cookingOrders, emptyText: 'Nothing on the stove' },
-    { key: 'ready', title: 'Ready', items: readyOrders, emptyText: 'No orders waiting' },
+    { key: 'ready', title: 'Ready / Out', items: readyOrders, emptyText: 'No orders waiting' },
     {
       key: 'delivered',
       title: 'Delivered',
