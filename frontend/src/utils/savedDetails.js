@@ -1,0 +1,42 @@
+export const ADDRESS_LABEL_OPTIONS = [
+  { value: 'HOME', label: 'Home' },
+  { value: 'WORK', label: 'Work' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+export const PAYMENT_METHOD_OPTIONS = [
+  {
+    value: 'CASH_ON_DELIVERY',
+    label: 'Cash on Delivery',
+    shortLabel: 'Cash',
+    hint: 'Pay in cash when your order arrives',
+  },
+  {
+    value: 'JAZZCASH',
+    label: 'JazzCash',
+    shortLabel: 'JazzCash',
+    hint: 'Pay via JazzCash mobile wallet',
+  },
+  {
+    value: 'EASYPAISA',
+    label: 'Easypaisa',
+    shortLabel: 'Easypaisa',
+    hint: 'Pay via Easypaisa mobile wallet',
+  },
+  {
+    value: 'CARD',
+    label: 'Card (Provider Checkout)',
+    shortLabel: 'Card',
+    hint: 'Redirected to payment provider — card details are never stored here',
+  },
+];
+
+export function formatPaymentMethod(value) {
+  const match = PAYMENT_METHOD_OPTIONS.find((opt) => opt.value === value);
+  return match ? match.label : value || 'Cash on Delivery';
+}
+
+export function formatAddressLabel(value) {
+  const match = ADDRESS_LABEL_OPTIONS.find((opt) => opt.value === value);
+  return match ? match.label : value || 'Home';
+}
