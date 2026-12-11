@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { ORDER_STATUS } = require('../constants/orderStatus');
+const { PAYMENT_METHOD_LIST } = require('../constants/savedDetails');
 
 const itemCustomizationsSchema = z
   .object({
@@ -27,16 +28,31 @@ const createOrderSchema = z.object({
       fulfillmentType: z.enum(['DELIVERY', 'PICKUP'], {
         errorMap: () => ({ message: 'Fulfillment type must be DELIVERY or PICKUP' }),
       }),
+      paymentMethod: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .refine((v) => PAYMENT_METHOD_LIST.includes(v), {
+          message: `Payment method must be one of: ${PAYMENT_METHOD_LIST.join(', ')}`,
+        })
+        .optional(),
+      addressId: z.string().uuid('Invalid address id').optional(),
       deliveryAddress: z.string().trim().max(500).optional(),
+      deliveryLat: z.coerce.number().finite().min(-90).max(90).optional(),
+      deliveryLng: z.coerce.number().finite().min(-180).max(180).optional(),
+      deliveryNote: z.string().trim().max(500).optional(),
       deliverySlot: z.string().trim().max(120).optional(),
       scheduledDate: dateString.optional(),
       notes: z.string().trim().max(500).optional(),
       promoCode: z.string().trim().max(40).optional(),
     })
-    .refine((data) => data.fulfillmentType !== 'DELIVERY' || !!data.deliveryAddress, {
-      message: 'A delivery address is required for delivery orders',
-      path: ['deliveryAddress'],
-    }),
+    .refine(
+      (data) => data.fulfillmentType !== 'DELIVERY' || !!data.deliveryAddress || !!data.addressId,
+      {
+        message: 'A delivery address is required for delivery orders',
+        path: ['deliveryAddress'],
+      }
+    ),
 });
 
 const orderIdParamSchema = z.object({
