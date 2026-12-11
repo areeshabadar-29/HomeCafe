@@ -5179,4 +5179,222 @@ html[data-theme='dark'] .pro-locked-preview__overlay {
   color: var(--color-muted);
 }
 
+/* --- Phase 2: Driver Dashboard, Delivery Assignment & Notifications --- */
+.driver-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.driver-online-btn {
+  min-height: 48px;
+  padding: 10px 18px;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.driver-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.driver-delivery-card,
+.driver-pool-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.driver-address-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (min-width: 640px) {
+  .driver-address-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.driver-address-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.driver-address-box__label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  margin-bottom: 4px;
+}
+
+.driver-address-box p {
+  margin: 4px 0;
+  font-size: 0.9rem;
+}
+
+.driver-fee-row,
+.driver-pool-card__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.driver-fee-row input,
+.driver-pool-card__actions input {
+  flex: 1;
+  min-width: 150px;
+  margin-top: 0;
+}
+
+.driver-big-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.driver-big-btn {
+  min-height: 48px;
+  padding: 12px 20px;
+  font-size: 1rem;
+  font-weight: 700;
+  flex: 1;
+  min-width: 170px;
+}
+
+.driver-info-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-selected-bg);
+}
+
+.driver-fee-proposal {
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border);
+  font-size: 0.9rem;
+}
+
+.rail-driver-box {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-selected-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.84rem;
+}
+
+.rail-assign-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rail-assign-row select {
+  margin-top: 0;
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+
+.topbar-notif-wrap {
+  position: relative;
+}
+
+.topbar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #fffbf5;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notif-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(320px, 90vw);
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+}
+
+.notif-dropdown__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.notif-dropdown__list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-dropdown__item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-soft);
+  background: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.84rem;
+}
+
+.notif-dropdown__item--unread {
+  border-color: var(--color-forest);
+  background: var(--color-selected-bg);
+}
+
+.status-badge--assigned {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.status-badge--picked_up {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.admin-status--rejected {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+
 
