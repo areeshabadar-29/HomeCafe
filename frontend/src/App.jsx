@@ -23,6 +23,7 @@ import CartPage from './pages/CartPage.jsx';
 import OrderHistoryPage from './pages/OrderHistoryPage.jsx';
 import OrderDetailPage from './pages/OrderDetailPage.jsx';
 import AddressesPage from './pages/AddressesPage.jsx';
+import DriverDashboardPage from './pages/DriverDashboardPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import FeedbackPage from './pages/FeedbackPage.jsx';
 
@@ -51,6 +52,7 @@ function App() {
                       <Route path="/" element={<HomePage />} />
                       <Route path="/login" element={<LoginPage />} />
                       <Route path="/register" element={<RegisterPage />} />
+                      <Route path="/driver/signup" element={<RegisterPage defaultRole="DRIVER" />} />
 
                       {/* Public storefront & discovery */}
                       <Route path="/browse" element={<BrowsePage />} />
@@ -82,6 +84,15 @@ function App() {
                         element={
                           <ProtectedRoute>
                             <AddressesPage />
+                          </ProtectedRoute>
+                        }
+                      />
+
+                      <Route
+                        path="/driver"
+                        element={
+                          <ProtectedRoute roles={['DRIVER']}>
+                            <DriverDashboardPage />
                           </ProtectedRoute>
                         }
                       />
