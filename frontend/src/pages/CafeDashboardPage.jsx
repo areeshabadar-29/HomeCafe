@@ -19,6 +19,8 @@ import FoodCard from '../components/food/FoodCard.jsx';
 import OwnerOrderBoard from '../components/order/OwnerOrderBoard.jsx';
 import KitchenPrepList from '../components/order/KitchenPrepList.jsx';
 import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
+import VoiceCommandBar from '../components/voice/VoiceCommandBar.jsx';
+import VoiceDishAssistant from '../components/voice/VoiceDishAssistant.jsx';
 import PlanMeter from '../components/subscription/PlanMeter.jsx';
 import SubscriptionCheckoutModal from '../components/subscription/SubscriptionCheckoutModal.jsx';
 import { playNewOrderChime } from '../utils/kitchenAudio';
@@ -762,6 +764,16 @@ function CafeDashboardPage({ section = 'rail' }) {
             onUpgradeClick={() => openCheckoutForTier(planTier === 'FREE' ? 'BASIC' : 'PRO', { switchToSubTab: true })}
           />
 
+          <VoiceCommandBar
+            onExecuteMarkSoldOut={async (foodId) => {
+              const updated = await menuApi.setFoodAvailableToday(cafeId, foodId, false);
+              setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+            }}
+            onExecuteMarkOrderReady={async (orderId) => {
+              await handleOrderTransition(orderId, 'READY');
+            }}
+          />
+
           {!cafe.isActive && (
             <div className="alert-banner alert-banner--danger" role="status">
               All orders are currently paused. Flip the &ldquo;All orders paused&rdquo; switch below
@@ -1079,6 +1091,17 @@ function CafeDashboardPage({ section = 'rail' }) {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
+            <VoiceDishAssistant
+              categories={categories}
+              cafeDefaults={{
+                defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+                defaultQuantity: cafe.defaultQuantity,
+              }}
+              onSaveDish={handleCreateFood}
+            />
           </div>
 
           <div className="panel-card">
