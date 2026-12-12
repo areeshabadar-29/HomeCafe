@@ -333,6 +333,23 @@ async function createOrder(
   }
 
   const order = await prisma.$transaction(async (tx) => {
+    // 0. Enforce optional daily order limit per scheduled date
+    if (cafe.dailyOrderLimit != null && cafe.dailyOrderLimit > 0) {
+      const ordersForDate = await tx.order.count({
+        where: {
+          cafeId,
+          scheduledDate: targetDate,
+          status: { notIn: [ORDER_STATUS.CANCELLED, ORDER_STATUS.REJECTED] },
+        },
+      });
+      if (ordersForDate >= cafe.dailyOrderLimit) {
+        const dayText = targetDate === todayKey ? 'today' : targetDate;
+        throw ApiError.conflict(
+          `${cafe.name} has reached its daily order limit (${cafe.dailyOrderLimit}) for ${dayText}. Pick another date or try another kitchen.`
+        );
+      }
+    }
+
     const foodById = new Map();
 
     // 1. Validate availability and atomically decrement stock per foodId
@@ -386,13 +403,14 @@ async function createOrder(
     const total = round2(Math.max(0, subtotal - discountAmount) + deliveryFee);
 
     const existingCount = await tx.order.count({ where: { cafeId } });
+    const initialStatus = cafe.autoAcceptOrders ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.PLACED;
 
     return tx.order.create({
       data: {
         orderNumber: 101 + existingCount,
         customerId,
         cafeId,
-        status: ORDER_STATUS.PLACED,
+        status: initialStatus,
         fulfillmentType,
         paymentMethod: resolvedPaymentMethod,
         deliveryAddress: resolvedDeliveryAddress,
@@ -414,15 +432,29 @@ async function createOrder(
   });
 
   const publicOrder = toPublicOrder(order);
+  const autoAccepted = publicOrder.status === ORDER_STATUS.ACCEPTED;
 
   await notificationService.createNotification({
     userId: cafe.ownerId,
     type: 'ORDER_PLACED',
-    title: `New Order #${publicOrder.orderNumber}`,
-    message: `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}).`,
+    title: autoAccepted
+      ? `Auto-Accepted Order #${publicOrder.orderNumber}`
+      : `New Order #${publicOrder.orderNumber}`,
+    message: autoAccepted
+      ? `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}) — auto-accepted.`
+      : `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}).`,
   });
 
-  emitOrderStatus(publicOrder, [cafe.ownerId]);
+  if (autoAccepted) {
+    await notificationService.createNotification({
+      userId: customerId,
+      type: 'ORDER_STATUS',
+      title: `Order #${publicOrder.orderNumber} Accepted`,
+      message: `${cafe.name} automatically accepted your order.`,
+    });
+  }
+
+  emitOrderStatus(publicOrder, autoAccepted ? [cafe.ownerId, customerId] : [cafe.ownerId]);
 
   return publicOrder;
 }
