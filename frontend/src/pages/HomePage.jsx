@@ -5,6 +5,8 @@ import useLocationPrefs from '../hooks/useLocationPrefs';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useAuth from '../hooks/useAuth';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import AppFeedbackBox from '../components/common/AppFeedbackBox.jsx';
@@ -36,6 +38,7 @@ function HomePage() {
   const { isAuthenticated } = useAuth();
   const { hasCafe } = useCafe();
   const { location } = useLocationPrefs();
+  const { lang, t } = useLanguage();
 
   const [fulfillmentTab, setFulfillmentTab] = useState('all'); // 'all' | 'delivery' | 'pickup'
   const [selectedCuisine, setSelectedCuisine] = useState('');
@@ -62,8 +65,8 @@ function HomePage() {
         pageSize: 12,
       });
       setCafes(data.cafes || []);
-    } catch {
-      setError('Could not load home kitchens near you.');
+    } catch (err) {
+      setError(getFriendlyError(err, lang));
       setCafes([]);
     } finally {
       setLoading(false);
@@ -75,6 +78,7 @@ function HomePage() {
     location.lat,
     location.lng,
     location.radiusKm,
+    lang,
   ]);
 
   useEffect(() => {
@@ -89,22 +93,19 @@ function HomePage() {
 
       <section className="hero-banner">
         <div className="hero-banner__copy">
-          <p className="hero-banner__eyebrow">Neighborhood home kitchens</p>
-          <h1>Homemade meals from kitchens near you</h1>
-          <p className="hero-banner__sub">
-            Discover independent cooks in your neighborhood, browse today&apos;s rotating specials,
-            or launch your own kitchen storefront in minutes.
-          </p>
+          <p className="hero-banner__eyebrow">{t('homeEyebrow')}</p>
+          <h1>{t('homeHeroTitle')}</h1>
+          <p className="hero-banner__sub">{t('homeHeroSub')}</p>
           <div className="hero-banner__actions">
             <Link to="/browse" className="btn-primary">
-              Explore all dishes
+              {t('homeExploreBtn')}
             </Link>
             {!hasCafe && (
               <Link
                 to={isAuthenticated ? '/cafe/create' : '/register'}
                 className="btn-secondary-light"
               >
-                Open your kitchen
+                {t('homeOpenKitchenBtn')}
               </Link>
             )}
           </div>
@@ -119,10 +120,10 @@ function HomePage() {
       </section>
 
       {bestChefKitchen && (
-        <section className="best-chef-spotlight" aria-label="Best Chef of the Month">
+        <section className="best-chef-spotlight" aria-label={t('homeBestChef')}>
           <div className="best-chef-spotlight__left">
             <span className="best-chef-pill">
-              <span aria-hidden="true">★</span> Best Chef of the Month
+              <span aria-hidden="true">★</span> {t('homeBestChef')}
             </span>
             <h2>
               {bestChefKitchen.name}{' '}
@@ -144,7 +145,7 @@ function HomePage() {
             }
             className="btn-forest"
           >
-            Open menu →
+            {t('homeOpenMenu')}
           </Link>
         </section>
       )}
@@ -158,7 +159,7 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'all' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('all')}
           >
-            All kitchens
+            {t('homeTabAll')}
           </button>
           <button
             type="button"
@@ -167,7 +168,7 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'delivery' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('delivery')}
           >
-            Delivery
+            {t('homeTabDelivery')}
           </button>
           <button
             type="button"
@@ -176,18 +177,18 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'pickup' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('pickup')}
           >
-            Pick-up
+            {t('homeTabPickup')}
           </button>
         </div>
 
         <div className="discovery-search">
           <label htmlFor="home-search" className="visually-hidden">
-            Search for kitchens, cuisines, and dishes
+            {t('homeSearchPlaceholder')}
           </label>
           <input
             id="home-search"
             type="search"
-            placeholder="Search kitchens, cooks, cuisines, or dishes…"
+            placeholder={t('homeSearchPlaceholder')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
@@ -196,14 +197,14 @@ function HomePage() {
 
       <section className="cuisines-section">
         <div className="section-header">
-          <h2>Cuisines for you</h2>
+          <h2>{t('homeCuisinesTitle')}</h2>
           {selectedCuisine && (
             <button
               type="button"
               className="button--secondary btn-compact"
               onClick={() => setSelectedCuisine('')}
             >
-              Clear cuisine
+              {t('homeClearFilter')}
             </button>
           )}
         </div>
@@ -231,17 +232,15 @@ function HomePage() {
           <div>
             <h2>
               {selectedCuisine
-                ? `${selectedCuisine} kitchens`
+                ? `${selectedCuisine}`
                 : location.lat !== null
-                  ? `Kitchens near ${location.label}`
-                  : 'All home kitchens'}
+                  ? `${t('homeKitchensNear')} ${location.label}`
+                  : t('homeAllKitchens')}
             </h2>
-            <p className="cafe-card__meta">
-              Click any kitchen to view its daily menu, owner notice, and reviews.
-            </p>
+            <p className="cafe-card__meta">{t('homeKitchensHint')}</p>
           </div>
           <Link to="/browse" className="text-link">
-            Advanced filters →
+            {t('homeMoreFilters')}
           </Link>
         </div>
 
@@ -259,11 +258,8 @@ function HomePage() {
           </div>
         ) : cafes.length === 0 ? (
           <div className="empty-panel">
-            <h3>No kitchens matched this area</h3>
-            <p className="cafe-card__meta">
-              Try widening your search radius in the location bar above or switching to &ldquo;All
-              areas&rdquo;.
-            </p>
+            <h3>{t('homeNoKitchensTitle')}</h3>
+            <p className="cafe-card__meta">{t('homeNoKitchensDesc')}</p>
           </div>
         ) : (
           <div className="cafe-grid">
