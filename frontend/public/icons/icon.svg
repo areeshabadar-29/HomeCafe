@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="HomeCafe icon">
+  <rect width="512" height="512" rx="112" fill="#C84B31" />
+  <rect x="36" y="36" width="440" height="440" rx="88" fill="none" stroke="#FFFBF5" stroke-opacity="0.22" stroke-width="10" />
+  <!-- Warm kitchen roof -->
+  <path d="M116 226 L256 116 L396 226" fill="none" stroke="#FFFBF5" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Steaming pot / tiffin bowl -->
+  <path d="M156 266 H356 V324 C356 368 320 400 256 400 C192 400 156 368 156 324 Z" fill="#FFFBF5" />
+  <!-- Lid -->
+  <rect x="144" y="242" width="224" height="24" rx="12" fill="#E5A93C" />
+  <rect x="228" y="220" width="56" height="22" rx="11" fill="#E5A93C" />
+  <!-- Steam wisps -->
+  <path d="M214 202 C208 186 222 178 216 164" fill="none" stroke="#E5A93C" stroke-width="12" stroke-linecap="round" />
+  <path d="M256 196 C250 178 264 170 258 154" fill="none" stroke="#FFFBF5" stroke-width="12" stroke-linecap="round" />
+  <path d="M298 202 C292 186 306 178 300 164" fill="none" stroke="#E5A93C" stroke-width="12" stroke-linecap="round" />
+</svg>
