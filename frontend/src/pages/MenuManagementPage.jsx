@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import menuApi from '../api/menu.api';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
 import CategoryManager from '../components/cafe/CategoryManager.jsx';
@@ -9,6 +12,8 @@ import VoiceDishAssistant from '../components/voice/VoiceDishAssistant.jsx';
 
 function MenuManagementPage() {
   const { cafe, hasCafe, loading: cafeLoading } = useCafe();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
 
   const [categories, setCategories] = useState([]);
   const [foods, setFoods] = useState([]);
@@ -33,7 +38,7 @@ function MenuManagementPage() {
       setCategories(loadedCategories);
       setFoods(loadedFoods);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load your menu.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setLoading(false);
     }
@@ -78,11 +83,21 @@ function MenuManagementPage() {
   }
 
   async function handleToggleEnabled(food) {
+    const nextEnabled = !food.isEnabled;
     try {
-      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, nextEnabled);
       replaceFood(updated);
+      if (!nextEnabled) {
+        showUndo({
+          message: `${t('dishHiddenUndo')} (${food.name})`,
+          onUndo: async () => {
+            const restored = await menuApi.setFoodEnabled(cafeId, food.id, true);
+            replaceFood(restored);
+          },
+        });
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update dish visibility.');
+      setError(getFriendlyError(err, lang));
     }
   }
 
@@ -155,26 +170,40 @@ function MenuManagementPage() {
   async function handleHideSoldOut() {
     const soldOutVisible = foods.filter((f) => f.isEnabled && f.availableQuantity === 0);
     if (soldOutVisible.length === 0) return;
+    const ids = soldOutVisible.map((f) => f.id);
     try {
-      await Promise.all(soldOutVisible.map((f) => menuApi.setFoodEnabled(cafeId, f.id, false)));
+      await Promise.all(ids.map((id) => menuApi.setFoodEnabled(cafeId, id, false)));
       await load();
+      showUndo({
+        message: `${t('soldOutHiddenUndo')} (${ids.length})`,
+        onUndo: async () => {
+          await Promise.all(ids.map((id) => menuApi.setFoodEnabled(cafeId, id, true)));
+          await load();
+        },
+      });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not hide sold-out dishes.');
+      setError(getFriendlyError(err, lang));
     }
   }
 
-  async function handleDeleteFood(food) {
-    try {
-      const result = await menuApi.deleteFood(cafeId, food.id);
-      if (result.deleted) {
-        setFoods((prev) => prev.filter((f) => f.id !== food.id));
-      } else {
-        replaceFood(result.food);
-      }
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not delete dish.');
-    }
+  function handleDeleteFood(food) {
+    // Optimistically remove and allow Undo before committing backend delete
+    setFoods((prev) => prev.filter((f) => f.id !== food.id));
+    showUndo({
+      message: `${t('dishDeletedUndo')} (${food.name})`,
+      onUndo: () => {
+        setFoods((prev) => (prev.some((f) => f.id === food.id) ? prev : [food, ...prev]));
+      },
+      onCommit: async () => {
+        try {
+          await menuApi.deleteFood(cafeId, food.id);
+          await load();
+        } catch (err) {
+          setError(getFriendlyError(err, lang));
+          await load();
+        }
+      },
+    });
   }
 
   const soldOutVisibleCount = foods.filter((f) => f.isEnabled && f.availableQuantity === 0).length;
