@@ -1,5 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext.jsx';
+import { LanguageProvider } from './context/LanguageContext.jsx';
+import { UndoSnackbarProvider } from './context/UndoSnackbarContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
 import { CafeProvider } from './context/CafeContext.jsx';
@@ -8,6 +10,8 @@ import { LocationProvider } from './context/LocationContext.jsx';
 import { OwnerSidebarProvider } from './context/OwnerSidebarContext.jsx';
 import ProtectedRoute from './components/common/ProtectedRoute.jsx';
 import Navbar from './components/common/Navbar.jsx';
+import PwaStatusBanner from './components/common/PwaStatusBanner.jsx';
+import UndoSnackbar from './components/common/UndoSnackbar.jsx';
 import CartSwitchBanner from './components/cart/CartSwitchBanner.jsx';
 import StickyTiffinBar from './components/cart/StickyTiffinBar.jsx';
 import OrderNotificationWatcher from './components/order/OrderNotificationWatcher.jsx';
@@ -39,6 +43,8 @@ function OwnerSectionRoute({ section }) {
 function App() {
   return (
     <ThemeProvider>
+      <LanguageProvider>
+      <UndoSnackbarProvider>
       <AuthProvider>
         <SocketProvider>
           <CafeProvider>
@@ -47,6 +53,7 @@ function App() {
               <OwnerSidebarProvider>
                 <div className="app-shell">
                   <Navbar />
+                  <PwaStatusBanner />
                   <CartSwitchBanner />
                   <OrderNotificationWatcher />
                   <main className="app-main">
@@ -145,6 +152,7 @@ function App() {
                     </Routes>
                   </main>
                   <StickyTiffinBar />
+                  <UndoSnackbar />
                 </div>
               </OwnerSidebarProvider>
             </LocationProvider>
@@ -152,6 +160,8 @@ function App() {
           </CafeProvider>
         </SocketProvider>
       </AuthProvider>
+      </UndoSnackbarProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }
