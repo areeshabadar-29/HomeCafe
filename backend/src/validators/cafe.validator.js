@@ -74,6 +74,19 @@ const cafeFields = {
   defaultPrepTimeMinutes: optionalPositiveInt(1440, 'Default prep time'),
   defaultQuantity: optionalPositiveInt(100000, 'Default quantity'),
   defaultDeliveryFee: optionalMoney(100000, 'Default delivery fee'),
+  autoAcceptOrders: booleanish.optional(),
+  dailyOrderLimit: z
+    .union([z.number(), z.string(), z.null()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null || v === '' || Number(v) === 0) return null;
+      const n = Number(v);
+      return Number.isInteger(n) ? n : NaN;
+    })
+    .refine((v) => v === undefined || v === null || (!Number.isNaN(v) && v >= 1 && v <= 10000), {
+      message: 'Daily order limit must be a whole number between 1 and 10000 (or blank for no limit)',
+    }),
 };
 
 const createCafeSchema = z.object({
