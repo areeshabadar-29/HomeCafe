@@ -5570,6 +5570,281 @@ html[data-theme='dark'] .pro-locked-preview__overlay {
   flex-wrap: wrap;
 }
 
+/* --- Phase 5: Ease of Use, Large Touch Targets, PWA Banners, Drafts, Undo & Urdu --- */
+button,
+.btn-primary,
+.btn-forest,
+.btn-secondary-light,
+.button--secondary,
+.button--danger,
+.topbar__link,
+.topbar__cta,
+.topbar__theme-btn,
+.fulfillment-tab,
+.segmented-tab {
+  min-height: 44px;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+select,
+textarea {
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  accent-color: var(--color-primary);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-saffron);
+  outline-offset: 2px;
+}
+
+.form-error {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-error-border);
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.topbar__lang-btn {
+  font-weight: 700;
+  padding-inline: 12px;
+}
+
+/* PWA Offline & Install Banners */
+.pwa-banner-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.pwa-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.pwa-banner--offline {
+  background: var(--color-error-bg);
+  border: 2px solid var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+.pwa-banner--install {
+  background: var(--color-note-bg);
+  border: 1.5px solid var(--color-note-border);
+  color: var(--color-text);
+}
+
+.pwa-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.96rem;
+}
+
+.pwa-banner__text strong {
+  font-size: 1.02rem;
+}
+
+.pwa-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pwa-banner__btn {
+  min-height: 44px;
+  margin-top: 0;
+  padding: 8px 16px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+}
+
+/* Autosaved Draft Banner */
+.draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-selected-bg);
+  border: 1.5px solid var(--color-forest);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Quick Add Mode Toggle Bar */
+.quick-mode-bar {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+}
+
+/* 3-Step Setup Wizard Progress Bar */
+.wizard-progress {
+  max-width: 680px;
+  margin: 0 auto 1rem;
+}
+
+.wizard-progress__bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wizard-progress__bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-quota-track);
+  transition: background-color 0.2s ease;
+}
+
+.wizard-progress__bar--done {
+  background: var(--color-primary);
+}
+
+/* Mobile-First Undo Snackbar */
+.undo-snackbar-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 1200;
+  width: min(560px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.undo-snackbar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: #143a30;
+  color: #fffbf5;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 251, 245, 0.16);
+}
+
+.undo-snackbar__message {
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.undo-snackbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.undo-snackbar__undo-btn {
+  min-height: 44px;
+  margin-top: 0;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: #e5a93c;
+  color: #1c1b18;
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.undo-snackbar__undo-btn:hover {
+  background: #f0b951;
+}
+
+.undo-snackbar__close-btn {
+  min-height: 44px;
+  min-width: 44px;
+  margin-top: 0;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 251, 245, 0.25);
+  background: transparent;
+  color: #fffbf5;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* Urdu Typography & Safe RTL Overrides */
+html[data-lang='ur'] body {
+  font-size: 1.04rem;
+  line-height: 1.75;
+}
+
+html[data-lang='ur'] .leaflet-container,
+html[data-lang='ur'] .cafe-scene-3d,
+html[data-lang='ur'] canvas,
+html[data-lang='ur'] .mono,
+html[data-lang='ur'] .tabular-nums {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@media (max-width: 720px) {
+  button,
+  .btn-primary,
+  .btn-forest,
+  .btn-secondary-light,
+  .button--secondary,
+  .button--danger,
+  .topbar__cta {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+
+  .pwa-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pwa-banner__actions {
+    width: 100%;
+  }
+
+  .pwa-banner__btn {
+    flex: 1;
+  }
+
+  .undo-snackbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .undo-snackbar__actions {
+    justify-content: flex-end;
+  }
+}
+
 
 
 
