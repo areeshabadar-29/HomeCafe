@@ -5,6 +5,7 @@ import useCafe from '../../hooks/useCafe';
 import useCart from '../../hooks/useCart';
 import notificationApi from '../../api/notification.api';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useOwnerSidebar } from '../../context/OwnerSidebarContext.jsx';
 import { useSocket } from '../../context/SocketContext.jsx';
 
@@ -13,6 +14,7 @@ function Navbar() {
   const { hasCafe } = useCafe();
   const { itemCount } = useCart();
   const { theme, toggleTheme } = useTheme();
+  const { toggleLang, t } = useLanguage();
   const { mobileOpen, toggleMobile } = useOwnerSidebar();
   const { unreadChatCount } = useSocket();
   const navigate = useNavigate();
@@ -94,21 +96,21 @@ function Navbar() {
             </button>
           )}
           <Link to="/" className="topbar__brand">
-            HomeCafe
+            {t('appName')}
           </Link>
         </div>
 
         <nav className="topbar__nav" aria-label="Main navigation">
           <NavLink to="/browse" className="topbar__link">
-            Kitchens
+            <span aria-hidden="true">🍲</span> {t('navKitchens')}
           </NavLink>
           <NavLink to="/cart" className="topbar__link">
-            Tiffin{itemCount > 0 ? ` (${itemCount})` : ''}
+            <span aria-hidden="true">🛍️</span> {t('navCart')}{itemCount > 0 ? ` (${itemCount})` : ''}
           </NavLink>
           {isAuthenticated && (
             <>
               <NavLink to="/orders" className="topbar__link">
-                Orders
+                <span aria-hidden="true">🧾</span> {t('navOrders')}
                 {!hasCafe && !isDriver && unreadChatCount > 0 && (
                   <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                     {unreadChatCount}
@@ -116,13 +118,13 @@ function Navbar() {
                 )}
               </NavLink>
               <NavLink to="/addresses" className="topbar__link">
-                Addresses
+                <span aria-hidden="true">📍</span> {t('navAddresses')}
               </NavLink>
             </>
           )}
           {isAuthenticated && isDriver && (
             <NavLink to="/driver" className="topbar__link">
-              Deliveries
+              <span aria-hidden="true">🛵</span> {t('navDeliveries')}
               {unreadChatCount > 0 && (
                 <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                   {unreadChatCount}
@@ -137,7 +139,7 @@ function Navbar() {
                 `topbar__link ${location.pathname.startsWith('/owner') ? 'active' : ''}`
               }
             >
-              Owner Rail
+              <span aria-hidden="true">👩‍🍳</span> {t('navMyKitchen')}
               {unreadChatCount > 0 && (
                 <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                   {unreadChatCount}
@@ -147,21 +149,32 @@ function Navbar() {
           )}
           {isSuperAdmin && (
             <NavLink to="/admin" className="topbar__link">
-              Admin
+              {t('navAdmin')}
             </NavLink>
           )}
           <NavLink to="/feedback" className="topbar__link">
-            Feedback
+            {t('navFeedback')}
           </NavLink>
         </nav>
 
         <div className="topbar__action">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="topbar__theme-btn topbar__lang-btn"
+            aria-label={t('langToggleAria')}
+            title={t('langToggleAria')}
+          >
+            <span aria-hidden="true">🌐</span>
+            <span>{t('langToggleLabel')}</span>
+          </button>
+
           {isAuthenticated && (
             <div className="topbar-notif-wrap">
               <button
                 type="button"
                 className="topbar__theme-btn"
-                aria-label="Notifications"
+                aria-label={t('navNotifications')}
                 aria-expanded={notifOpen}
                 onClick={() => {
                   const next = !notifOpen;
@@ -169,28 +182,28 @@ function Navbar() {
                   if (next) fetchNotifications();
                 }}
               >
-                <span>Alerts</span>
+                <span>{t('navAlerts')}</span>
                 {unreadCount > 0 && (
                   <span className="topbar-badge tabular-nums">{unreadCount}</span>
                 )}
               </button>
               {notifOpen && (
-                <div className="notif-dropdown" role="region" aria-label="Recent notifications">
+                <div className="notif-dropdown" role="region" aria-label={t('navNotifications')}>
                   <div className="notif-dropdown__head">
-                    <strong>Notifications</strong>
+                    <strong>{t('navNotifications')}</strong>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         className="text-link-btn"
                         onClick={handleMarkAllRead}
                       >
-                        Mark all read
+                        {t('navMarkAllRead')}
                       </button>
                     )}
                   </div>
                   {notifications.length === 0 ? (
                     <p className="cafe-card__meta" style={{ margin: '8px 0 0' }}>
-                      No notifications yet.
+                      {t('navNoNotifications')}
                     </p>
                   ) : (
                     <ul className="notif-dropdown__list">
@@ -225,29 +238,29 @@ function Navbar() {
                   <circle cx="12" cy="12" r="4" />
                   <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
                 </svg>
-                <span>Light</span>
+                <span>{t('themeLight')}</span>
               </>
             ) : (
               <>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                 </svg>
-                <span>Dark</span>
+                <span>{t('themeDark')}</span>
               </>
             )}
           </button>
 
           {!isAuthenticated ? (
             <Link to="/login" className="topbar__cta">
-              Sign in
+              {t('navSignIn')}
             </Link>
           ) : !hasCafe && !isSuperAdmin && !isDriver ? (
             <Link to="/cafe/create" className="topbar__cta">
-              Open a café
+              {t('navOpenKitchen')}
             </Link>
           ) : (
             <button type="button" onClick={handleLogout} className="topbar__cta topbar__cta--ghost">
-              Log out
+              {t('navLogOut')}
             </button>
           )}
         </div>
