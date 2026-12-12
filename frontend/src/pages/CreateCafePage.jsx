@@ -1,6 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useCafe from '../hooks/useCafe';
+import useFormDraft from '../hooks/useFormDraft';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import menuApi from '../api/menu.api';
 import subscriptionApi from '../api/subscription.api';
 import { LOCATION_PRESETS } from '../context/LocationContext.jsx';
@@ -40,10 +44,11 @@ function slugifyPreview(name) {
 
 function CreateCafePage() {
   const { createCafe, loadMyCafe, hasCafe, loading } = useCafe();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState(1);
-  const [cafeForm, setCafeForm] = useState({
+  const initialCafeForm = {
     name: '',
     slug: '',
     awningColor: '#C84B31',
@@ -56,13 +61,16 @@ function CreateCafePage() {
     closingTime: '22:00',
     supportsPickup: true,
     supportsDelivery: true,
-  });
+  };
+
+  const [step, setStep] = useState(1);
+  const [cafeForm, setCafeForm] = useState(initialCafeForm);
 
   const [starterItems, setStarterItems] = useState([]);
   const [draftItem, setDraftItem] = useState({
     name: '',
     categoryName: 'Mains',
-    price: '450',
+    price: '',
     availableQuantity: '10',
     ingredients: '',
   });
@@ -71,6 +79,32 @@ function CreateCafePage() {
   const [cardLast4, setCardLast4] = useState('4242');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const wizardDraftPayload = useMemo(
+    () => ({ step, cafeForm, starterItems, selectedPlan }),
+    [step, cafeForm, starterItems, selectedPlan]
+  );
+
+  const { restored, clearDraft } = useFormDraft(
+    'hc_draft_create_cafe',
+    wizardDraftPayload,
+    (saved) => {
+      if (saved.cafeForm) setCafeForm((prev) => ({ ...prev, ...saved.cafeForm }));
+      if (Array.isArray(saved.starterItems)) setStarterItems(saved.starterItems);
+      if (saved.selectedPlan) setSelectedPlan(saved.selectedPlan);
+      if (saved.step === 1 || saved.step === 2 || saved.step === 3) setStep(saved.step);
+    },
+    !hasCafe
+  );
+
+  function handleResetWizardDraft() {
+    clearDraft();
+    setStep(1);
+    setCafeForm(initialCafeForm);
+    setStarterItems([]);
+    setSelectedPlan('FREE');
+    setError('');
+  }
 
   useEffect(() => {
     if (!loading && hasCafe) {
@@ -131,7 +165,15 @@ function CreateCafePage() {
   }
 
   function removeStarterDish(id) {
+    const removed = starterItems.find((item) => item.id === id);
+    if (!removed) return;
     setStarterItems((prev) => prev.filter((item) => item.id !== id));
+    showUndo({
+      message: `${t('wizardStarterRemoved')} (${removed.name})`,
+      onUndo: () => {
+        setStarterItems((prev) => [...prev, removed]);
+      },
+    });
   }
 
   async function handlePublish() {
@@ -180,13 +222,11 @@ function CreateCafePage() {
         }
       }
 
+      clearDraft();
       await loadMyCafe();
       navigate('/owner/orders', { replace: true });
     } catch (err) {
-      const details = err.response?.data?.details;
-      setError(
-        details?.[0]?.message || err.response?.data?.message || 'Could not publish your kitchen.'
-      );
+      setError(getFriendlyError(err, lang));
     } finally {
       setSubmitting(false);
     }
@@ -196,14 +236,33 @@ function CreateCafePage() {
 
   return (
     <div className="container storefront">
-      <p className="wizard-step-label">Step {step} of 3</p>
+      <div className="wizard-progress" aria-label={`${t('wizardStepOf')} ${step} ${t('wizardOfTotal')}`}>
+        <p className="wizard-step-label">
+          {t('wizardStepOf')} {step} {t('wizardOfTotal')}
+        </p>
+        <div className="wizard-progress__bars" aria-hidden="true">
+          {[1, 2, 3].map((n) => (
+            <span
+              key={n}
+              className={`wizard-progress__bar ${n <= step ? 'wizard-progress__bar--done' : ''}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {restored && (
+        <div className="draft-banner" role="status" style={{ maxWidth: 680, margin: '0 auto 1rem' }}>
+          <span>{t('draftRestored')}</span>
+          <button type="button" className="text-link-btn" onClick={handleResetWizardDraft}>
+            {t('clearDraft')}
+          </button>
+        </div>
+      )}
 
       {step === 1 && (
         <section className="wizard-panel">
-          <h1>Paint your kitchen window</h1>
-          <p className="cafe-card__meta">
-            This uses your existing account — you can keep ordering as a customer too.
-          </p>
+          <h1>{t('wizardStep1Title')}</h1>
+          <p className="cafe-card__meta">{t('wizardStep1Sub')}</p>
 
           {/* Live Kitchen Window Preview matching mockup */}
           <div className="window-preview">
@@ -343,10 +402,8 @@ function CreateCafePage() {
 
       {step === 2 && (
         <section className="wizard-panel">
-          <h1>Add your opening menu</h1>
-          <p className="cafe-card__meta">
-            Add a few dishes now or skip ahead and manage your full menu from the dashboard.
-          </p>
+          <h1>{t('wizardStep2Title')}</h1>
+          <p className="cafe-card__meta">{t('wizardStep2Sub')}</p>
 
           <form onSubmit={addStarterDish} className="starter-dish-form">
             <div className="form-row">
@@ -451,11 +508,8 @@ function CreateCafePage() {
 
       {step === 3 && (
         <section className="wizard-panel">
-          <h1>Choose your plan &amp; open doors</h1>
-          <p className="cafe-card__meta">
-            Order limits and analytics are enforced server-side. Mock billing lets you test upgrades
-            anytime.
-          </p>
+          <h1>{t('wizardStep3Title')}</h1>
+          <p className="cafe-card__meta">{t('wizardStep3Sub')}</p>
 
           <div className="plan-grid">
             {PLAN_OPTIONS.map((plan) => (
