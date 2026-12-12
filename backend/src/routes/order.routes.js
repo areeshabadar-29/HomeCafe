@@ -33,4 +33,11 @@ router.patch(
   driverController.respondToProposedFee
 );
 
+router.patch(
+  '/:orderId/payment/collect',
+  authenticate,
+  validate(orderIdParamSchema),
+  orderController.confirmPaymentCollected
+);
+
 module.exports = router;
