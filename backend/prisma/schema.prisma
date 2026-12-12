@@ -134,6 +134,8 @@ model Cafe {
   defaultPrepTimeMinutes Int?
   defaultQuantity        Int?
   defaultDeliveryFee     Decimal   @default(0) @db.Decimal(10, 2)
+  autoAcceptOrders       Boolean   @default(false)
+  dailyOrderLimit        Int?
   status                 String    @default("APPROVED") // PENDING | APPROVED | SUSPENDED
   isActive           Boolean   @default(true)
   createdAt          DateTime  @default(now())
