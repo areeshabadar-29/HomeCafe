@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import driverApi from '../api/driver.api';
+import orderApi from '../api/order.api';
 import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
 import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
-import { formatPaymentMethod } from '../utils/savedDetails';
+import { formatPaymentMethod, formatPaymentStatus } from '../utils/savedDetails';
 
 function DriverDashboardPage() {
   const { socket, unreadByOrder } = useSocket();
@@ -178,6 +179,21 @@ function DriverDashboardPage() {
     }
   }
 
+  async function handleConfirmCashCollected(orderId) {
+    setBusyOrderId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await orderApi.confirmPaymentCollected(orderId);
+      setNotice('Cash payment marked as collected.');
+      await loadAll(true);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not confirm payment collection.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
   if (loading) {
     return <p className="container storefront">Loading driver dashboard…</p>;
   }
@@ -322,7 +338,8 @@ function DriverDashboardPage() {
 
                 <p className="cafe-card__meta" style={{ marginTop: '0.5rem' }}>
                   Items: {d.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')} ·{' '}
-                  {formatPaymentMethod(d.paymentMethod)} · Total{' '}
+                  {formatPaymentMethod(d.paymentMethod)} (
+                  <strong>{formatPaymentStatus(d.paymentStatus, d.paymentMethod)}</strong>) · Total{' '}
                   <strong className="tabular-nums">{formatCurrency(d.orderTotal)}</strong> · Fee{' '}
                   <strong className="tabular-nums">{formatCurrency(d.deliveryFee)}</strong>
                   {d.feeStatus === 'PROPOSED' && d.proposedFee != null
@@ -373,6 +390,16 @@ function DriverDashboardPage() {
                       onClick={() => handleDeliveryStatus(d.orderId, 'DELIVERED')}
                     >
                       {busyOrderId === d.orderId ? 'Updating…' : 'Mark Delivered'}
+                    </button>
+                  )}
+                  {d.paymentMethod === 'CASH_ON_DELIVERY' && d.paymentStatus !== 'PAID' && (
+                    <button
+                      type="button"
+                      className="button--secondary driver-big-btn"
+                      disabled={busyOrderId === d.orderId}
+                      onClick={() => handleConfirmCashCollected(d.orderId)}
+                    >
+                      Confirm cash collected
                     </button>
                   )}
                   <button
