@@ -15,6 +15,8 @@ const {
 } = require('../constants/driver');
 const notificationService = require('./notification.service');
 const { emitOrderStatus, emitDriverLocation } = require('../config/socket');
+const { PAYMENT_STATUS } = require('../constants/payment');
+const { getPaymentProviderByName } = require('../payments');
 
 function round2(n) {
   return Math.round(Number(n || 0) * 100) / 100;
@@ -110,6 +112,10 @@ function toAssignedDelivery(assignment) {
     pickedUpAt: assignment.pickedUpAt || null,
     deliveredAt: assignment.deliveredAt || null,
     paymentMethod: order?.paymentMethod || 'CASH_ON_DELIVERY',
+    paymentStatus: order?.paymentStatus || PAYMENT_STATUS.PENDING,
+    paymentProvider: order?.paymentProvider || 'COD',
+    paymentReference: order?.paymentReference || null,
+    paidAt: order?.paidAt || null,
     orderTotal: order ? Number(order.total) : 0,
     deliverySlot: order?.deliverySlot || null,
     scheduledDate: order?.scheduledDate || null,
@@ -470,10 +476,31 @@ async function updateDeliveryStatus(driverUserId, orderId, nextStatus) {
   }
 
   const now = new Date();
+  let paymentUpdates = {};
+  if (
+    nextStatus === ORDER_STATUS.DELIVERED &&
+    assignment.order.paymentStatus !== PAYMENT_STATUS.PAID
+  ) {
+    const provider = getPaymentProviderByName(assignment.order.paymentProvider);
+    const captured = await provider.capture({
+      reference: assignment.order.paymentReference,
+      amount: Number(assignment.order.total || 0),
+      currentStatus: assignment.order.paymentStatus,
+    });
+    paymentUpdates = {
+      paymentStatus: captured.status,
+      paymentReference: captured.reference,
+      paidAt: captured.paidAt,
+    };
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     await tx.order.update({
       where: { id: orderId },
-      data: { status: nextStatus },
+      data: {
+        status: nextStatus,
+        ...paymentUpdates,
+      },
     });
 
     return tx.deliveryAssignment.update({
