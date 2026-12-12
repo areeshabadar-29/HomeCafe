@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import { useOwnerSidebar } from '../context/OwnerSidebarContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import cafeApi from '../api/cafe.api';
@@ -46,6 +49,8 @@ const QUICK_POPUP_TEMPLATES = [
 
 function CafeDashboardPage({ section = 'rail' }) {
   const { cafe, hasCafe, loading, loadMyCafe, updateCafe, setActiveState } = useCafe();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
   const { collapsed } = useOwnerSidebar();
   const { socket, unreadByOrder } = useSocket();
   const navigate = useNavigate();
@@ -96,6 +101,8 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [quickCutoff, setQuickCutoff] = useState('');
   const [quickPickup, setQuickPickup] = useState(true);
   const [quickDelivery, setQuickDelivery] = useState(false);
+  const [quickAutoAccept, setQuickAutoAccept] = useState(false);
+  const [quickDailyLimit, setQuickDailyLimit] = useState('');
   const [savingQuickSettings, setSavingQuickSettings] = useState(false);
 
   const knownOrderIdsRef = useRef(null);
@@ -112,6 +119,12 @@ function CafeDashboardPage({ section = 'rail' }) {
     setQuickCutoff(cafe.cutoffTime || '');
     setQuickPickup(Boolean(cafe.supportsPickup));
     setQuickDelivery(Boolean(cafe.supportsDelivery));
+    setQuickAutoAccept(Boolean(cafe.autoAcceptOrders));
+    setQuickDailyLimit(
+      cafe.dailyOrderLimit !== null && cafe.dailyOrderLimit !== undefined
+        ? String(cafe.dailyOrderLimit)
+        : ''
+    );
   }, [cafe]);
 
   const triggerNewOrderAlert = useCallback(
@@ -346,11 +359,21 @@ function CafeDashboardPage({ section = 'rail' }) {
   }
 
   async function handleToggleFoodEnabled(food) {
+    const nextEnabled = !food.isEnabled;
     try {
-      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, nextEnabled);
       setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      if (!nextEnabled) {
+        showUndo({
+          message: `${t('dishHiddenUndo')} (${food.name})`,
+          onUndo: async () => {
+            const restored = await menuApi.setFoodEnabled(cafeId, food.id, true);
+            setFoods((prev) => prev.map((f) => (f.id === restored.id ? restored : f)));
+          },
+        });
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update dish visibility.');
+      setError(getFriendlyError(err, lang));
     }
   }
 
@@ -420,17 +443,23 @@ function CafeDashboardPage({ section = 'rail' }) {
     }
   }
 
-  async function handleDeleteFood(food) {
-    try {
-      const result = await menuApi.deleteFood(cafeId, food.id);
-      if (result.deleted) {
-        setFoods((prev) => prev.filter((f) => f.id !== food.id));
-      } else {
-        setFoods((prev) => prev.map((f) => (f.id === result.food.id ? result.food : f)));
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not remove dish.');
-    }
+  function handleDeleteFood(food) {
+    setFoods((prev) => prev.filter((f) => f.id !== food.id));
+    showUndo({
+      message: `${t('dishDeletedUndo')} (${food.name})`,
+      onUndo: () => {
+        setFoods((prev) => (prev.some((f) => f.id === food.id) ? prev : [food, ...prev]));
+      },
+      onCommit: async () => {
+        try {
+          await menuApi.deleteFood(cafeId, food.id);
+        } catch (err) {
+          setError(getFriendlyError(err, lang));
+          const freshFoods = await menuApi.listOwnerFoods(cafeId);
+          setFoods(freshFoods);
+        }
+      },
+    });
   }
 
   function openCheckoutForTier(tier, { switchToSubTab = false } = {}) {
@@ -535,15 +564,19 @@ function CafeDashboardPage({ section = 'rail' }) {
     setTogglingPause(true);
     setError('');
     setNotice('');
+    const previousActive = Boolean(cafe.isActive);
     try {
-      const updated = await setActiveState(cafe.id, !cafe.isActive);
-      setNotice(
-        updated.isActive
-          ? 'Kitchen reopened — accepting customer orders.'
-          : 'All orders paused — customers cannot place new orders until you reopen.'
-      );
+      const updated = await setActiveState(cafe.id, !previousActive);
+      const msg = updated.isActive ? t('ownerResumedNotice') : t('ownerPausedNotice');
+      setNotice(msg);
+      showUndo({
+        message: msg,
+        onUndo: async () => {
+          await setActiveState(cafe.id, previousActive);
+        },
+      });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update kitchen order status.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setTogglingPause(false);
     }
@@ -578,11 +611,12 @@ function CafeDashboardPage({ section = 'rail' }) {
         cutoffTime: quickCutoff || null,
         supportsPickup: quickPickup,
         supportsDelivery: quickDelivery,
+        autoAcceptOrders: quickAutoAccept,
+        dailyOrderLimit: quickDailyLimit !== '' ? Number(quickDailyLimit) : null,
       });
-      setNotice('Cutoff time and pickup/delivery settings saved.');
+      setNotice('Kitchen rules, auto-accept, and cutoff settings saved.');
     } catch (err) {
-      const details = err.response?.data?.details;
-      setError(details?.[0]?.message || err.response?.data?.message || 'Could not save settings.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setSavingQuickSettings(false);
     }
@@ -1031,12 +1065,39 @@ function CafeDashboardPage({ section = 'rail' }) {
                   </label>
                 </fieldset>
 
+                <fieldset className="quick-controls-checks">
+                  <legend>{t('ownerAutoAcceptLabel')}</legend>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={quickAutoAccept}
+                      onChange={(e) => setQuickAutoAccept(e.target.checked)}
+                    />{' '}
+                    {t('ownerAutoAcceptLabel')}
+                  </label>
+                  <small className="cafe-card__meta">{t('ownerAutoAcceptHint')}</small>
+                </fieldset>
+
+                <div>
+                  <label htmlFor="quick-daily-limit">{t('ownerDailyLimitLabel')}</label>
+                  <input
+                    id="quick-daily-limit"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    placeholder={t('ownerDailyLimitPlaceholder')}
+                    value={quickDailyLimit}
+                    onChange={(e) => setQuickDailyLimit(e.target.value)}
+                  />
+                  <small className="cafe-card__meta">{t('ownerDailyLimitHint')}</small>
+                </div>
+
                 <button
                   type="submit"
                   className="btn-forest"
                   disabled={savingQuickSettings}
                 >
-                  {savingQuickSettings ? 'Saving…' : 'Save cutoff & options'}
+                  {savingQuickSettings ? t('saving') : 'Save kitchen rules'}
                 </button>
               </form>
             </section>
@@ -1734,7 +1795,13 @@ function CafeDashboardPage({ section = 'rail' }) {
                   cafe.defaultDeliveryFee !== null && cafe.defaultDeliveryFee !== undefined
                     ? String(cafe.defaultDeliveryFee)
                     : '0',
+                autoAcceptOrders: Boolean(cafe.autoAcceptOrders),
+                dailyOrderLimit:
+                  cafe.dailyOrderLimit !== null && cafe.dailyOrderLimit !== undefined
+                    ? String(cafe.dailyOrderLimit)
+                    : '',
               }}
+              draftKey={`hc_draft_cafe_${cafe.id}`}
               onSubmit={handleCafeUpdate}
               submitLabel="Save kitchen changes"
             />
