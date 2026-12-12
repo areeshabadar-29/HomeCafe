@@ -13,7 +13,7 @@ import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatche
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
-import { formatPaymentMethod } from '../utils/savedDetails';
+import { formatPaymentMethod, formatPaymentStatus } from '../utils/savedDetails';
 
 const PICKUP_TRACKER_STEPS = [
   { key: 'PLACED', label: 'Order placed' },
@@ -531,7 +531,11 @@ function OrderDetailPage() {
               {order.fulfillmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'}
               {order.scheduledDate ? ` · For ${order.scheduledDate}` : ''}
               {order.deliverySlot ? ` (${order.deliverySlot})` : ''} ·{' '}
-              {formatPaymentMethod(order.paymentMethod)}
+              {formatPaymentMethod(order.paymentMethod)} ·{' '}
+              <strong>{formatPaymentStatus(order.paymentStatus, order.paymentMethod)}</strong>
+              {order.paymentReference ? (
+                <span className="mono"> ({order.paymentReference})</span>
+              ) : null}
             </p>
 
             {order.deliveryAddress && <p>Delivering to: {order.deliveryAddress}</p>}
