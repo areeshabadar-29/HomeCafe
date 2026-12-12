@@ -37,6 +37,11 @@ async function getCafeAnalytics(cafeId) {
   return data.data;
 }
 
+async function confirmPaymentCollected(orderId) {
+  const { data } = await client.patch(`/orders/${orderId}/payment/collect`);
+  return data.data.order;
+}
+
 export default {
   createOrder,
   listMyOrders,
@@ -44,5 +49,6 @@ export default {
   cancelOrder,
   listCafeOrders,
   updateCafeOrderStatus,
+  confirmPaymentCollected,
   getCafeAnalytics,
 };
