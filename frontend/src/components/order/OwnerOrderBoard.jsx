@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/format';
 import { formatCustomizationSummary, getLocalDateKey } from '../../utils/storefront';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function formatClock(iso) {
   if (!iso) return '';
@@ -71,6 +72,7 @@ function OwnerOrderBoard({
   const [hoverCol, setHoverCol] = useState(null);
   const [dragHint, setDragHint] = useState('');
   const [selectedDriverByOrder, setSelectedDriverByOrder] = useState({});
+  const { t } = useLanguage();
 
   const todayKey = getLocalDateKey();
 
@@ -352,9 +354,11 @@ function OwnerOrderBoard({
     <section className={`order-rail ${flashActive ? 'order-rail--flash' : ''}`}>
       <div className="order-rail__header">
         <div>
-          <h2>Order board</h2>
+          <h2>{t('ownerOrders')}</h2>
           <p>
-            {cafe.name} · Drag tickets across columns or tap buttons · Polls every 5s
+            {cafe.name}
+            {cafe.autoAcceptOrders ? ' · Auto-accept ON' : ''}
+            {cafe.dailyOrderLimit ? ` · Daily limit: ${cafe.dailyOrderLimit}` : ''}
           </p>
         </div>
 
@@ -370,7 +374,7 @@ function OwnerOrderBoard({
             <span className="kitchen-switch__track" aria-hidden="true">
               <span className="kitchen-switch__thumb" />
             </span>
-            <span>{cafe.isActive ? 'Pause all orders' : 'All orders paused'}</span>
+            <span>{cafe.isActive ? t('ownerPauseBtn') : t('ownerResumeBtn')}</span>
           </button>
 
           <button
@@ -379,16 +383,16 @@ function OwnerOrderBoard({
             className="rail-refresh-btn"
             onClick={onToggleSound}
           >
-            {soundEnabled ? 'Bell: On' : 'Bell: Muted'}
+            🔔 {soundEnabled ? t('ownerSoundOn') : t('ownerSoundOff')}
           </button>
 
           <button
             type="button"
             className="rail-refresh-btn"
             onClick={onTestSound}
-            title="Play a test kitchen bell"
+            title={t('ownerTestBell')}
           >
-            Test bell
+            🔊 {t('ownerTestBell')}
           </button>
 
           <div className="rail-stat">
