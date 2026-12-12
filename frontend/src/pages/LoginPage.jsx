@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 
 function LoginPage() {
   const { login } = useAuth();
+  const { lang, t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const explicitRedirect = location.state?.from;
@@ -34,7 +37,7 @@ function LoginPage() {
         navigate('/browse', { replace: true });
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setSubmitting(false);
     }
@@ -43,11 +46,11 @@ function LoginPage() {
   return (
     <div className="container auth-page">
       <div className="auth-card">
-        <h1>Sign in to HomeCafe</h1>
-        <p className="muted-copy">Order from nearby home kitchens or manage your own café.</p>
+        <h1>{t('loginTitle')}</h1>
+        <p className="muted-copy">{t('loginSub')}</p>
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t('emailLabel')}</label>
           <input
             id="email"
             name="email"
@@ -57,7 +60,7 @@ function LoginPage() {
             onChange={handleChange}
           />
 
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t('passwordLabel')}</label>
           <input
             id="password"
             name="password"
@@ -74,17 +77,17 @@ function LoginPage() {
           )}
 
           <button type="submit" disabled={submitting} className="btn-full">
-            {submitting ? 'Signing in…' : 'Sign in'}
+            {submitting ? t('loginBusy') : t('loginButton')}
           </button>
         </form>
 
         <div className="auth-card__footer">
           <p>
-            New to HomeCafe? <Link to="/register">Create an account</Link> ·{' '}
-            <Link to="/driver/signup">Drive with us</Link>
+            {t('loginNewHere')} <Link to="/register">{t('loginCreateAccount')}</Link> ·{' '}
+            <Link to="/driver/signup">{t('loginDriveWithUs')}</Link>
           </p>
           <p>
-            Platform operator? <Link to="/admin">Super Admin Console</Link>
+            <Link to="/admin">{t('loginAdminLink')}</Link>
           </p>
         </div>
       </div>
