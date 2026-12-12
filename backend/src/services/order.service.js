@@ -12,6 +12,8 @@ const {
 const subscriptionService = require('./subscription.service');
 const notificationService = require('./notification.service');
 const { emitOrderStatus } = require('../config/socket');
+const { PAYMENT_STATUS } = require('../constants/payment');
+const { getPaymentProviderForMethod, getPaymentProviderByName } = require('../payments');
 
 const { parseCustomizationConfig } = require('./food.service');
 
@@ -48,6 +50,10 @@ function toPublicOrder(order) {
     status: order.status,
     fulfillmentType: order.fulfillmentType,
     paymentMethod: order.paymentMethod || 'CASH_ON_DELIVERY',
+    paymentStatus: order.paymentStatus || PAYMENT_STATUS.PENDING,
+    paymentProvider: order.paymentProvider || 'COD',
+    paymentReference: order.paymentReference || null,
+    paidAt: order.paidAt || null,
     deliveryAddress: order.deliveryAddress,
     deliveryLat: order.deliveryLat ?? null,
     deliveryLng: order.deliveryLng ?? null,
@@ -404,6 +410,13 @@ async function createOrder(
 
     const existingCount = await tx.order.count({ where: { cafeId } });
     const initialStatus = cafe.autoAcceptOrders ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.PLACED;
+    const provider = getPaymentProviderForMethod(resolvedPaymentMethod);
+    const paymentIntent = await provider.createIntent({
+      amount: total,
+      currency: 'PKR',
+      method: resolvedPaymentMethod,
+      customerId,
+    });
 
     return tx.order.create({
       data: {
@@ -413,6 +426,10 @@ async function createOrder(
         status: initialStatus,
         fulfillmentType,
         paymentMethod: resolvedPaymentMethod,
+        paymentStatus: paymentIntent.status,
+        paymentProvider: paymentIntent.provider,
+        paymentReference: paymentIntent.reference,
+        paidAt: paymentIntent.paidAt || null,
         deliveryAddress: resolvedDeliveryAddress,
         deliveryLat: resolvedDeliveryLat,
         deliveryLng: resolvedDeliveryLng,
@@ -498,6 +515,14 @@ async function cancelOrder(orderId, customerId) {
     throw ApiError.badRequest(`An order that is ${order.status} can no longer be cancelled`);
   }
 
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  const refundResult = await provider.refund({
+    reference: order.paymentReference,
+    amount: Number(order.total || 0),
+    currentStatus: order.paymentStatus,
+    reason: 'CUSTOMER_CANCELLED',
+  });
+
   const updated = await prisma.$transaction(async (tx) => {
     for (const item of order.items) {
       await tx.food.update({
@@ -508,7 +533,10 @@ async function cancelOrder(orderId, customerId) {
 
     return tx.order.update({
       where: { id: orderId },
-      data: { status: ORDER_STATUS.CANCELLED },
+      data: {
+        status: ORDER_STATUS.CANCELLED,
+        paymentStatus: refundResult.status,
+      },
       include: ORDER_INCLUDE,
     });
   });
@@ -557,6 +585,31 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
     );
   }
 
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  let paymentUpdates = {};
+  if (nextStatus === ORDER_STATUS.DELIVERED && order.paymentStatus !== PAYMENT_STATUS.PAID) {
+    const captured = await provider.capture({
+      reference: order.paymentReference,
+      amount: Number(order.total || 0),
+      currentStatus: order.paymentStatus,
+    });
+    paymentUpdates = {
+      paymentStatus: captured.status,
+      paymentReference: captured.reference,
+      paidAt: captured.paidAt,
+    };
+  } else if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
+    const refunded = await provider.refund({
+      reference: order.paymentReference,
+      amount: Number(order.total || 0),
+      currentStatus: order.paymentStatus,
+      reason: `ORDER_${nextStatus}`,
+    });
+    paymentUpdates = {
+      paymentStatus: refunded.status,
+    };
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
       for (const item of order.items) {
@@ -569,7 +622,10 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
 
     return tx.order.update({
       where: { id: orderId },
-      data: { status: nextStatus },
+      data: {
+        status: nextStatus,
+        ...paymentUpdates,
+      },
       include: ORDER_INCLUDE,
     });
   });
@@ -726,6 +782,50 @@ async function getCafeAnalytics(cafeId) {
   };
 }
 
+async function confirmPaymentCollected(orderId, requestingUser) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
+  if (!order) {
+    throw ApiError.notFound('Order not found');
+  }
+
+  const isCafeOwner = order.cafe?.ownerId === requestingUser.id;
+  const isAssignedDriver = order.deliveryAssignment?.driverId === requestingUser.id;
+  const isAdmin = requestingUser.role === ROLES.SUPER_ADMIN;
+
+  if (!isCafeOwner && !isAssignedDriver && !isAdmin) {
+    throw ApiError.forbidden('Only the kitchen owner or assigned driver can confirm payment collection');
+  }
+
+  if (order.status === ORDER_STATUS.CANCELLED || order.status === ORDER_STATUS.REJECTED) {
+    throw ApiError.badRequest(`Cannot collect payment for a ${order.status} order`);
+  }
+
+  if (order.paymentStatus === PAYMENT_STATUS.PAID) {
+    return toPublicOrder(order);
+  }
+
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  const captured = await provider.capture({
+    reference: order.paymentReference,
+    amount: Number(order.total || 0),
+    currentStatus: order.paymentStatus,
+  });
+
+  const updated = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      paymentStatus: captured.status,
+      paymentReference: captured.reference,
+      paidAt: captured.paidAt,
+    },
+    include: ORDER_INCLUDE,
+  });
+
+  const publicOrder = toPublicOrder(updated);
+  emitOrderStatus(publicOrder, [order.cafe.ownerId, order.customerId]);
+  return publicOrder;
+}
+
 module.exports = {
   createOrder,
   getMyOrders,
@@ -733,6 +833,7 @@ module.exports = {
   cancelOrder,
   listCafeOrders,
   updateCafeOrderStatus,
+  confirmPaymentCollected,
   getCafeAnalytics,
   toPublicOrder,
 };
