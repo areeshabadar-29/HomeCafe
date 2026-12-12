@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 
 const VEHICLE_OPTIONS = [
   { value: 'BIKE', label: 'Motorbike' },
@@ -12,6 +14,7 @@ const VEHICLE_OPTIONS = [
 
 function RegisterPage({ defaultRole = 'CUSTOMER' }) {
   const { register } = useAuth();
+  const { lang, t } = useLanguage();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -44,8 +47,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
         navigate('/browse', { replace: true });
       }
     } catch (err) {
-      const details = err.response?.data?.details;
-      setError(details?.[0]?.message || err.response?.data?.message || 'Registration failed.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setSubmitting(false);
     }
@@ -54,11 +56,9 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
   return (
     <div className="container auth-page">
       <div className="auth-card">
-        <h1>{form.role === 'DRIVER' ? 'Sign up as a driver' : 'Create your account'}</h1>
+        <h1>{form.role === 'DRIVER' ? t('registerDriverTitle') : t('registerTitle')}</h1>
         <p className="muted-copy">
-          {form.role === 'DRIVER'
-            ? 'Deliver fresh home-cooked meals in your neighborhood. Accounts activate once approved.'
-            : 'Choose how you want to use HomeCafe today.'}
+          {form.role === 'DRIVER' ? t('registerDriverSub') : t('registerSub')}
         </p>
 
         <div className="segmented-tabs" role="group" aria-label="Account role">
@@ -67,29 +67,29 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
             className={`segmented-tab ${form.role === 'CUSTOMER' ? 'segmented-tab--active' : ''}`}
             onClick={() => setForm((p) => ({ ...p, role: 'CUSTOMER' }))}
           >
-            Customer
+            {t('roleCustomer')}
           </button>
           <button
             type="button"
             className={`segmented-tab ${form.role === 'CAFE_OWNER' ? 'segmented-tab--active' : ''}`}
             onClick={() => setForm((p) => ({ ...p, role: 'CAFE_OWNER' }))}
           >
-            Home Café Owner
+            {t('roleOwner')}
           </button>
           <button
             type="button"
             className={`segmented-tab ${form.role === 'DRIVER' ? 'segmented-tab--active' : ''}`}
             onClick={() => setForm((p) => ({ ...p, role: 'DRIVER' }))}
           >
-            Driver
+            {t('roleDriver')}
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="name">Full name</label>
+          <label htmlFor="name">{t('fullNameLabel')}</label>
           <input id="name" name="name" required value={form.name} onChange={handleChange} />
 
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t('emailLabel')}</label>
           <input
             id="email"
             name="email"
@@ -99,7 +99,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
             onChange={handleChange}
           />
 
-          <label htmlFor="password">Password (min 8 characters)</label>
+          <label htmlFor="password">{t('passwordMinLabel')}</label>
           <input
             id="password"
             name="password"
@@ -111,7 +111,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
           />
 
           <label htmlFor="phone">
-            Phone {form.role === 'DRIVER' ? '(recommended for delivery calls)' : '(optional)'}
+            {t('phoneLabel')} {form.role === 'DRIVER' ? t('phoneDriverHint') : t('phoneOptionalHint')}
           </label>
           <input
             id="phone"
@@ -124,7 +124,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
 
           {form.role === 'DRIVER' && (
             <>
-              <label htmlFor="vehicleType">Vehicle type</label>
+              <label htmlFor="vehicleType">{t('vehicleTypeLabel')}</label>
               <select
                 id="vehicleType"
                 name="vehicleType"
@@ -138,7 +138,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
                 ))}
               </select>
 
-              <label htmlFor="plateNumber">Vehicle plate number</label>
+              <label htmlFor="plateNumber">{t('plateNumberLabel')}</label>
               <input
                 id="plateNumber"
                 name="plateNumber"
@@ -158,18 +158,18 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
 
           <button type="submit" disabled={submitting} className="btn-full">
             {submitting
-              ? 'Creating account…'
+              ? t('registerBusy')
               : form.role === 'CAFE_OWNER'
-                ? 'Continue to open your café'
+                ? t('registerSubmitOwner')
                 : form.role === 'DRIVER'
-                  ? 'Create driver account'
-                  : 'Create customer account'}
+                  ? t('registerSubmitDriver')
+                  : t('registerSubmitCustomer')}
           </button>
         </form>
 
         <div className="auth-card__footer">
           <p>
-            Already have an account? <Link to="/login">Sign in</Link>
+            {t('registerHaveAccount')} <Link to="/login">{t('loginButton')}</Link>
           </p>
         </div>
       </div>
