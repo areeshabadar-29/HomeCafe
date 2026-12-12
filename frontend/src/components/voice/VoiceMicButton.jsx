@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function getSpeechRecognitionCtor() {
   if (typeof window === 'undefined') return null;
@@ -32,19 +33,24 @@ function MicIcon() {
  * Never records or uploads audio — sends only the final text transcript.
  */
 function VoiceMicButton({
-  buttonLabel = 'Speak',
+  buttonLabel,
   placeholder = 'Or type here…',
-  submitLabel = 'Use text',
+  submitLabel,
   busy = false,
   onTranscript,
 }) {
+  const { isUrdu, t } = useLanguage();
   const isSupported = Boolean(getSpeechRecognitionCtor());
-  const [language, setLanguage] = useState('en-US');
+  const [language, setLanguage] = useState(isUrdu ? 'ur-PK' : 'en-US');
   const [listening, setListening] = useState(false);
   const [showFallback, setShowFallback] = useState(!isSupported);
   const [manualText, setManualText] = useState('');
   const [speechError, setSpeechError] = useState('');
   const recognitionRef = useRef(null);
+
+  useEffect(() => {
+    setLanguage(isUrdu ? 'ur-PK' : 'en-US');
+  }, [isUrdu]);
 
   useEffect(() => {
     return () => {
@@ -60,7 +66,7 @@ function VoiceMicButton({
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setShowFallback(true);
-      setSpeechError('Voice input is not supported in this browser. Type your message below.');
+      setSpeechError(t('voiceUnsupported'));
       return;
     }
 
@@ -80,12 +86,12 @@ function VoiceMicButton({
         setListening(false);
         recognitionRef.current = null;
         if (event.error === 'not-allowed') {
-          setSpeechError('Microphone permission denied. You can type below instead.');
+          setSpeechError(t('voiceErrDenied'));
           setShowFallback(true);
         } else if (event.error === 'no-speech') {
-          setSpeechError('No speech heard. Tap again or type below.');
+          setSpeechError(t('voiceErrNoSpeech'));
         } else {
-          setSpeechError('Could not hear clearly. Try again or type below.');
+          setSpeechError(t('voiceErrGeneral'));
           setShowFallback(true);
         }
       };
@@ -102,7 +108,7 @@ function VoiceMicButton({
     } catch {
       setListening(false);
       setShowFallback(true);
-      setSpeechError('Could not start microphone. Type below instead.');
+      setSpeechError(t('voiceErrStart'));
     }
   }
 
@@ -134,11 +140,11 @@ function VoiceMicButton({
             className={`voice-mic-btn ${listening ? 'voice-mic-btn--listening' : 'btn-primary'}`}
           >
             <MicIcon />
-            <span>{listening ? 'Listening… Tap to stop' : buttonLabel}</span>
+            <span>{listening ? t('voiceListening') : buttonLabel || t('voiceSpeak')}</span>
           </button>
         ) : (
           <span className="voice-unsupported-note">
-            Voice mic not supported in this browser — type below instead:
+            {t('voiceUnsupported')}
           </span>
         )}
 
@@ -167,7 +173,7 @@ function VoiceMicButton({
             className="button--secondary btn-compact"
             onClick={() => setShowFallback((prev) => !prev)}
           >
-            {showFallback ? 'Hide typing' : 'Type instead'}
+            {showFallback ? t('voiceHideTyping') : t('voiceTypeInstead')}
           </button>
         )}
       </div>
@@ -189,7 +195,7 @@ function VoiceMicButton({
             onChange={(e) => setManualText(e.target.value)}
           />
           <button type="submit" className="btn-forest" disabled={busy || !manualText.trim()}>
-            {busy ? 'Reading…' : submitLabel}
+            {busy ? t('voiceReading') : submitLabel || t('voiceUseText')}
           </button>
         </form>
       )}
