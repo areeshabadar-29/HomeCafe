@@ -43,6 +43,10 @@ const env = {
     apiKey: process.env.AI_API_KEY || '',
     model: process.env.AI_MODEL || 'gpt-4o-mini',
   },
+
+  payment: {
+    provider: (process.env.PAYMENT_PROVIDER || 'sandbox').toLowerCase(),
+  },
 };
 
 module.exports = env;
