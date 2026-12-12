@@ -3,6 +3,9 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import useCart from '../hooks/useCart';
 import useAuth from '../hooks/useAuth';
 import useLocationPrefs from '../hooks/useLocationPrefs';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
 import addressApi from '../api/address.api';
@@ -23,6 +26,8 @@ function CartPage() {
   const cart = useCart();
   const { user, isAuthenticated, updatePreferences } = useAuth();
   const { location } = useLocationPrefs();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
   const navigate = useNavigate();
   const routerLocation = useLocation();
   const reorderNotice = routerLocation.state?.notice || '';
@@ -93,8 +98,8 @@ function CartPage() {
           return loadedCafe.supportsPickup ? 'PICKUP' : 'DELIVERY';
         });
       })
-      .catch(() => setError('Could not load kitchen details.'));
-  }, [cart.cafeId]);
+      .catch((err) => setError(getFriendlyError(err, lang)));
+  }, [cart.cafeId, lang]);
 
   const timeSlots = buildTimeSlots(cafe, activeDate);
 
@@ -152,21 +157,54 @@ function CartPage() {
       cart.clearCart();
       navigate(`/orders/${order.id}`, { replace: true });
     } catch (err) {
-      const details = err.response?.data?.details;
-      setError(details?.[0]?.message || err.response?.data?.message || 'Could not place your order.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setPlacing(false);
     }
   }
 
+  function handleRemoveCartItem(itemKey) {
+    const removed = cart.items.find((i) => (i.itemKey || i.foodId) === itemKey);
+    const snapshotCafe = {
+      cafeId: cart.cafeId,
+      cafeName: cart.cafeName,
+      cafeSlug: cart.cafeSlug,
+    };
+    cart.removeItem(itemKey);
+    if (!removed) return;
+    showUndo({
+      message: `${t('cartRemovedUndo')} (${removed.name})`,
+      onUndo: () => {
+        cart.addItem(
+          {
+            id: removed.foodId,
+            itemKey: removed.itemKey,
+            name: removed.name,
+            price: removed.price,
+            basePrice: removed.basePrice,
+            imageUrl: removed.imageUrl,
+            availableQuantity: removed.maxQuantity ?? 99,
+            customizations: removed.customizations,
+            customizationPayload: removed.customizationPayload,
+            cafeId: snapshotCafe.cafeId,
+            cafeName: snapshotCafe.cafeName,
+            cafeSlug: snapshotCafe.cafeSlug,
+          },
+          removed.quantity
+        );
+      },
+    });
+  }
+
   if (cart.isEmpty) {
     return (
       <div className="container storefront" style={{ maxWidth: 680 }}>
-        <h1>Your tiffin box</h1>
+        <h1>{t('cartTitle')}</h1>
         <div className="empty-panel">
-          <p className="cafe-card__meta">Your tiffin box is empty.</p>
+          <h3>{t('cartEmptyTitle')}</h3>
+          <p className="cafe-card__meta">{t('cartEmptySub')}</p>
           <Link to="/browse" className="btn-primary" style={{ marginTop: '0.75rem' }}>
-            Browse kitchens
+            {t('cartBrowseBtn')}
           </Link>
         </div>
       </div>
@@ -193,7 +231,7 @@ function CartPage() {
         </Link>
       </p>
 
-      <h1>Your tiffin box</h1>
+      <h1>{t('cartTitle')}</h1>
 
       {reorderNotice && (
         <p role="status" className="form-notice">
@@ -208,7 +246,7 @@ function CartPage() {
             item={item}
             totalForFoodInCart={cart.getFoodTotalInCart(item.foodId)}
             onQuantityChange={cart.updateQuantity}
-            onRemove={cart.removeItem}
+            onRemove={handleRemoveCartItem}
           />
         ))}
       </div>
@@ -483,14 +521,14 @@ function CartPage() {
 
         <button type="submit" disabled={placing || isTodayAfterCutoff || isQuotaReached}>
           {placing
-            ? 'Placing order…'
+            ? t('cartPlacingOrder')
             : isQuotaReached
               ? 'Kitchen monthly limit reached'
               : isTodayAfterCutoff
                 ? 'Switch date to pre-order'
                 : isAuthenticated
-                  ? `Place order · ${formatCurrency(liveTotal)}`
-                  : 'Sign in to order'}
+                  ? `${t('cartPlaceOrder')} · ${formatCurrency(liveTotal)}`
+                  : t('cartSignInToOrder')}
         </button>
       </form>
     </div>
