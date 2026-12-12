@@ -121,7 +121,7 @@ describe('Chat access control', () => {
     const acceptRes = await request(app)
       .post(`/api/drivers/orders/${order.id}/accept`)
       .set('Authorization', assignedDriver.authHeader);
-    expect(acceptRes.status).toBe(200);
+    expect(acceptRes.status).toBe(201);
 
     // Customer & assigned driver can chat
     const convRes = await request(app)
