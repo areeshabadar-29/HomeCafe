@@ -121,7 +121,7 @@ describe('Role and permission checks on driver endpoints', () => {
     const acceptRes = await request(app)
       .post(`/api/drivers/orders/${order.id}/accept`)
       .set('Authorization', approvedDriver.authHeader);
-    expect(acceptRes.status).toBe(200);
+    expect(acceptRes.status).toBe(201);
 
     // Second approved driver tries to mark first driver's order as PICKED_UP -> 403
     const hijackRes = await request(app)
