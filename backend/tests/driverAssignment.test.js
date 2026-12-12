@@ -51,7 +51,7 @@ describe('One-driver-per-order assignment & driver delivery completion', () => {
     const firstAccept = await request(app)
       .post(`/api/drivers/orders/${order.id}/accept`)
       .set('Authorization', driverA.authHeader);
-    expect(firstAccept.status).toBe(200);
+    expect(firstAccept.status).toBe(201);
     expect(firstAccept.body.data.delivery.orderStatus).toBe('ASSIGNED');
 
     const secondAccept = await request(app)
@@ -80,10 +80,10 @@ describe('One-driver-per-order assignment & driver delivery completion', () => {
     ]);
 
     const statuses = [resA.status, resB.status].sort((a, b) => a - b);
-    expect(statuses[0]).toBe(200);
+    expect(statuses[0]).toBe(201);
     expect([400, 409]).toContain(statuses[1]);
 
-    const winnerId = resA.status === 200 ? driverA.user.id : driverB.user.id;
+    const winnerId = resA.status === 201 ? driverA.user.id : driverB.user.id;
     const detailRes = await request(app)
       .get(`/api/orders/${order.id}`)
       .set('Authorization', ownerAuth);
@@ -98,7 +98,7 @@ describe('One-driver-per-order assignment & driver delivery completion', () => {
       .post(`/api/cafes/${SEED_IDS.cafeId}/orders/${order.id}/assign-driver`)
       .set('Authorization', ownerAuth)
       .send({ driverId: driverA.user.id });
-    expect(ownerAssign1.status).toBe(200);
+    expect(ownerAssign1.status).toBe(201);
 
     const ownerAssign2 = await request(app)
       .post(`/api/cafes/${SEED_IDS.cafeId}/orders/${order.id}/assign-driver`)
