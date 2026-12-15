@@ -3,27 +3,67 @@ import aiApi from '../../api/ai.api';
 import VoiceMicButton from './VoiceMicButton.jsx';
 import FoodForm from '../food/FoodForm.jsx';
 
+function speakConfirmation(text) {
+  try {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  } catch {
+    // Non-fatal
+  }
+}
+
 /**
- * Voice-to-Dish helper: speaks or types a dish, parses structured JSON via
- * POST /api/ai/parse-dish, and opens a PREVIEW form for review before saving.
- * Never saves automatically.
+ * Voice-to-Dish helper:
+ * - Normal mode: opens an editable preview form before saving.
+ * - Hands-Free mode: stays listening continuously and automatically adds
+ *   dishes to your menu as soon as you speak a name and price.
  */
 function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
+  const [handsFree, setHandsFree] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState(null); // { dish, transcript, provider, key }
 
   async function handleTranscript({ transcript, language }) {
     setParsing(true);
     setError('');
+    setNotice('');
     try {
       const result = await aiApi.parseDish({ transcript, language });
+      const dish = result.dish;
+
+      if (handsFree && Number(dish?.price) > 0) {
+        await onSaveDish({
+          name: dish.name,
+          description: dish.description || '',
+          ingredients: '',
+          categoryId: dish.categoryId || '',
+          price: String(dish.price),
+          preparationTimeMinutes:
+            cafeDefaults?.defaultPrepTimeMinutes != null
+              ? String(cafeDefaults.defaultPrepTimeMinutes)
+              : '',
+          availableQuantity: String(dish.availableQuantity ?? 10),
+          isEnabled: true,
+        });
+        const msg = `Added "${dish.name}" for PKR ${dish.price} (${dish.availableQuantity ?? 10} plates) to your menu!`;
+        setNotice(msg);
+        setPreview(null);
+        speakConfirmation(msg);
+        return;
+      }
+
       setPreview({
-        dish: result.dish,
+        dish,
         provider: result.provider,
         transcript,
         key: Date.now(),
       });
+      if (handsFree && !(Number(dish?.price) > 0)) {
+        speakConfirmation(`Heard ${dish.name}. Please enter the price to save.`);
+      }
     } catch (err) {
       const details = err.response?.data?.details;
       setError(
@@ -39,6 +79,7 @@ function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
   async function handlePreviewSubmit(fields) {
     await onSaveDish(fields);
     setPreview(null);
+    setNotice('Dish added to your menu.');
   }
 
   return (
@@ -47,24 +88,52 @@ function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
         <div>
           <h3 style={{ margin: 0 }}>Add a dish by voice (English &amp; Urdu)</h3>
           <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
-            Say e.g. &ldquo;Add Chicken Biryani 5 plates 450 Rs&rdquo;, &ldquo;New dish Chicken
-            Pulao price add krdo 500 Rs&rdquo;, or &ldquo;چکن کڑاہی 1200 روپے 6 پلیٹ&rdquo;. You
-            will review a preview before anything is saved.
+            {handsFree
+              ? 'Hands-Free is ON — say e.g. "Add Chicken Biryani 450 Rs 5 plates" and it adds automatically to your menu.'
+              : 'Say e.g. "Add Chicken Biryani 5 plates 450 Rs", "New dish Chicken Pulao price add krdo 500 Rs", or "چکن کڑاہی 1200 روپے 6 پلیٹ".'}
           </p>
         </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={handsFree}
+          className={`kitchen-switch ${handsFree ? 'kitchen-switch--handsfree' : ''}`}
+          onClick={() => {
+            const next = !handsFree;
+            setHandsFree(next);
+            setError('');
+            setNotice(
+              next
+                ? 'Hands-Free Dish Mode is ON. Say dish name + price to add straight to your menu.'
+                : 'Hands-Free Dish Mode turned OFF.'
+            );
+          }}
+        >
+          <span className="kitchen-switch__track" aria-hidden="true">
+            <span className="kitchen-switch__thumb" />
+          </span>
+          <span>{handsFree ? 'Hands-Free: ON' : 'Hands-Free: OFF'}</span>
+        </button>
       </div>
 
       <VoiceMicButton
-        buttonLabel="Speak new dish"
+        buttonLabel={handsFree ? 'Hands-Free Active' : 'Speak new dish'}
         placeholder='e.g. "Chicken Biryani 450 rupees 12 plates"'
-        submitLabel="Fill preview"
+        submitLabel={handsFree ? 'Add dish now' : 'Fill preview'}
         busy={parsing}
+        handsFree={handsFree}
         onTranscript={handleTranscript}
       />
 
       {error && (
         <p role="alert" className="form-error" style={{ marginTop: '8px' }}>
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="form-notice" style={{ marginTop: '8px' }}>
+          {notice}
         </p>
       )}
 
