@@ -4,6 +4,8 @@ import useAuth from '../hooks/useAuth';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getFriendlyError } from '../utils/friendlyError';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+
 const VEHICLE_OPTIONS = [
   { value: 'BIKE', label: 'Motorbike' },
   { value: 'SCOOTER', label: 'Scooter' },
@@ -26,19 +28,53 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
     vehicleType: 'BIKE',
     plateNumber: '',
   });
+  const [emailError, setEmailError] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  function validateEmail(value) {
+    const trimmed = String(value || '').trim();
+    if (!trimmed || !EMAIL_PATTERN.test(trimmed)) {
+      return t('invalidEmailError');
+    }
+    return '';
+  }
+
   function handleChange(e) {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === 'email' && emailError) {
+      setEmailError('');
+    }
+    if (error) setError('');
+  }
+
+  function handleEmailBlur() {
+    if (!form.email.trim()) return;
+    setEmailError(validateEmail(form.email));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    const nextEmailErr = validateEmail(form.email);
+    if (nextEmailErr) {
+      setEmailError(nextEmailErr);
+      return;
+    }
+
+    if (form.password.length < 8) {
+      setError(t('resetTooShortError'));
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const user = await register(form);
+      const user = await register({
+        ...form,
+        email: form.email.trim(),
+      });
       if (user.role === 'CAFE_OWNER') {
         navigate('/cafe/create', { replace: true });
       } else if (user.role === 'DRIVER') {
@@ -85,7 +121,7 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <label htmlFor="name">{t('fullNameLabel')}</label>
           <input id="name" name="name" required value={form.name} onChange={handleChange} />
 
@@ -94,10 +130,20 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
             id="email"
             name="email"
             type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            className={emailError ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(emailError)}
             required
             value={form.email}
             onChange={handleChange}
+            onBlur={handleEmailBlur}
           />
+          {emailError && (
+            <p role="alert" className="field-inline-error">
+              {emailError}
+            </p>
+          )}
 
           <label htmlFor="password">{t('passwordMinLabel')}</label>
           <input
