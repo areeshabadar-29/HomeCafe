@@ -68,29 +68,79 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
   }, [cafe]);
 
   const isFree = planTier === 'FREE';
+  const isBasic = planTier === 'BASIC';
   const isPro = planTier === 'PRO';
   const maxDecorations = isPro ? 16 : isFree ? 0 : 6;
+  const basicCatalog = DECORATION_CATALOG.filter((d) => d.minPlan !== 'PRO');
+  const proCatalog = DECORATION_CATALOG.filter((d) => d.minPlan === 'PRO');
 
   const selectedItem = draft.decorations.find((d) => d.id === selectedId) || null;
   const selectedMeta = selectedItem ? getDecorationMeta(selectedItem.type) : null;
+  const [lockedPrompt, setLockedPrompt] = useState('');
+
+  function handleApplyPreset() {
+    setError('');
+    setLockedPrompt('');
+    setNotice('');
+    if (isFree) {
+      setLockedPrompt('Upgrade to Basic or Pro to apply 3D storefront presets and publish them.');
+      return;
+    }
+
+    const baseProps = [
+      { id: createPropId('STREET_LAMP'), type: 'STREET_LAMP', x: -2.85, y: 0, z: 1.15, scale: 1, color: '#F59E0B' },
+      { id: createPropId('STREET_LAMP'), type: 'STREET_LAMP', x: 2.85, y: 0, z: 1.15, scale: 1, color: '#06B6D4' },
+      { id: createPropId('FAIRY_LIGHTS'), type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1, color: '#FF3B6B' },
+      { id: createPropId('HANGING_LANTERN'), type: 'HANGING_LANTERN', x: -1.55, y: 2.02, z: 1.5, scale: 1, color: '#F59E0B' },
+      { id: createPropId('HANGING_LANTERN'), type: 'HANGING_LANTERN', x: 1.55, y: 2.02, z: 1.5, scale: 1, color: '#EC4899' },
+      { id: createPropId('CHALKBOARD_MENU'), type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: "TODAY'S MENU" },
+    ];
+
+    const proExtras = isPro
+      ? [
+          { id: createPropId('BISTRO_TABLE'), type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.7, scale: 1, color: '#C84B31' },
+          { id: createPropId('NEON_OPEN_SIGN'), type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.48, z: 0.65, scale: 1, color: '#06B6D4', label: 'HOT & FRESH' },
+          { id: createPropId('STAR_GARLAND'), type: 'STAR_GARLAND', x: 0, y: 2.55, z: 0.72, scale: 1, color: '#FBBF24' },
+          { id: createPropId('STEAMING_CUP_STICKER'), type: 'STEAMING_CUP_STICKER', x: -1.55, y: 1.52, z: 0.65, scale: 1, color: '#F59E0B' },
+        ]
+      : [];
+
+    const nextDecorations = [...baseProps, ...proExtras];
+    setDraft((prev) => ({
+      ...prev,
+      enabled: true,
+      skyMood: isPro ? 'NIGHT_MARKET' : 'GOLDEN_HOUR',
+      decorations: nextDecorations,
+    }));
+    setSelectedId(nextDecorations[0].id);
+    setNotice(
+      isPro
+        ? 'Applied Pro Twilight Street Lamps & Neon preset (10 props). Click "Publish 3D storefront" to save.'
+        : 'Applied Basic Street Lamps & Lights preset (6/6 props). Click "Publish 3D storefront" to save.'
+    );
+  }
 
   function handleAddDecoration(catalogItem) {
     setError('');
+    setLockedPrompt('');
     setNotice('');
     if (isFree) {
-      setError('Upgrade to Basic or Pro to add animated 3D decorations to your storefront.');
+      setLockedPrompt('Upgrade to Basic or Pro to add animated 3D decorations to your storefront.');
       return;
     }
     if (PRO_DECORATION_TYPES.has(catalogItem.type) && !isPro) {
-      setError(`${catalogItem.name} is a Pro sticker. Switch to the Pro plan to unlock animated stickers & neon signs.`);
+      setLockedPrompt(`${catalogItem.name} is a Pro addon. Upgrade to Pro to unlock neon signs, animated stickers, and up to 16 props.`);
       return;
     }
     if (draft.decorations.length >= maxDecorations) {
-      setError(
-        `Your ${planTier} plan allows up to ${maxDecorations} decorations.${
-          isPro ? '' : ' Upgrade to Pro for up to 16 decorations.'
-        }`
-      );
+      const msg = `Your ${planTier} plan allows up to ${maxDecorations} decorations.${
+        isPro ? '' : ' Upgrade to Pro for up to 16 decorations.'
+      }`;
+      if (!isPro) {
+        setLockedPrompt(msg);
+      } else {
+        setError(msg);
+      }
       return;
     }
 
@@ -174,20 +224,51 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
 
   return (
     <section className="dashboard-section">
-      {isFree && (
+      {isFree ? (
         <div className="studio-lock-callout" role="region" aria-label="3D Studio upgrade required">
           <div>
             <h2>3D Animated Storefront Studio is a paid SaaS perk</h2>
             <p className="cafe-card__meta">
               Preview how your kitchen looks in 3D below. Switch to <strong>Basic</strong> (PKR
-              1,500/mo) for animated 3D cafés with hanging lanterns, fairy lights &amp; bistro
-              tables, or <strong>Pro</strong> (PKR 3,500/mo) for glowing neon signs &amp; animated
-              stickers.
+              1,500/mo) for vintage street lamps, lanterns, fairy lights &amp; up to 6 props, or{' '}
+              <strong>Pro</strong> (PKR 3,500/mo) for up to 16 props, glowing neon signs &amp;
+              animated stickers.
             </p>
           </div>
           <button type="button" className="btn-forest" onClick={onGoToSubscription}>
             Upgrade plan to unlock &amp; publish
           </button>
+        </div>
+      ) : (
+        <div className="studio-tier-bar" role="region" aria-label="Active 3D plan tier">
+          <div className="studio-tier-bar__info">
+            <span className={`studio-tier-pill studio-tier-pill--${isPro ? 'pro' : 'basic'}`}>
+              {isPro ? 'PRO 3D STUDIO' : 'BASIC 3D STUDIO'}
+            </span>
+            <span className="cafe-card__meta" style={{ margin: 0 }}>
+              {isPro
+                ? 'All 12 addon types unlocked (street lamps, neon signs & stickers) · up to 16 props'
+                : 'Basic addons unlocked (street lamps, lanterns, fairy lights & chalkboard) · up to 6 props'}
+            </span>
+          </div>
+          <div className="studio-tier-bar__actions">
+            <button
+              type="button"
+              className="button--secondary btn-compact"
+              onClick={handleApplyPreset}
+            >
+              {isPro ? 'Apply Pro Lights & Neon preset' : 'Apply Street Lamps preset'}
+            </button>
+            {isBasic && onGoToSubscription && (
+              <button
+                type="button"
+                className="btn-forest btn-compact"
+                onClick={onGoToSubscription}
+              >
+                Upgrade to Pro →
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -248,6 +329,20 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
               </button>
             </div>
 
+            {lockedPrompt && (
+              <div className="studio-upgrade-inline" role="alert">
+                <span>{lockedPrompt}</span>
+                {onGoToSubscription && (
+                  <button
+                    type="button"
+                    className="btn-forest btn-compact"
+                    onClick={onGoToSubscription}
+                  >
+                    {isFree ? 'View plans →' : 'Upgrade to Pro →'}
+                  </button>
+                )}
+              </div>
+            )}
             {error && (
               <p role="alert" className="form-error">
                 {error}
@@ -435,28 +530,58 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
           </div>
 
           <div className="panel-card" style={{ marginTop: '14px' }}>
-            <h3>2. Decorations &amp; Pro stickers</h3>
-            <p className="cafe-card__meta">
-              Hang swaying lanterns, string fairy lights, or add Pro animated stickers.
+            <h3>2. 3D Café Addons</h3>
+            <p className="cafe-card__meta" style={{ marginBottom: '10px' }}>
+              Tap any addon to place it in 3D. Select it on the patio to move, resize, or recolor.
             </p>
-            <div className="studio-palette">
-              {DECORATION_CATALOG.map((item) => {
-                const lockedByPro = item.minPlan === 'PRO' && !isPro;
-                return (
+
+            <div className="studio-palette-group">
+              <div className="studio-palette-group__head">
+                <strong>Basic addons</strong>
+                <span className="studio-basic-tag">BASIC · up to 6 props</span>
+              </div>
+              <div className="studio-palette">
+                {basicCatalog.map((item) => (
                   <button
                     key={item.type}
                     type="button"
-                    className={`studio-palette__item ${lockedByPro ? 'studio-palette__item--locked' : ''}`}
+                    className={`studio-palette__item ${isFree ? 'studio-palette__item--locked' : ''}`}
                     onClick={() => handleAddDecoration(item)}
                   >
                     <div className="studio-palette__top">
                       <strong>{item.name}</strong>
-                      {item.minPlan === 'PRO' && <span className="studio-pro-tag">PRO</span>}
+                      <span className="studio-basic-tag">BASIC</span>
                     </div>
                     <span>{item.category}</span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            </div>
+
+            <div className="studio-palette-group" style={{ marginTop: '14px' }}>
+              <div className="studio-palette-group__head">
+                <strong>Pro glow &amp; stickers</strong>
+                <span className="studio-pro-tag">PRO · up to 16 props</span>
+              </div>
+              <div className="studio-palette">
+                {proCatalog.map((item) => {
+                  const lockedByPro = !isPro;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      className={`studio-palette__item ${lockedByPro ? 'studio-palette__item--locked' : ''}`}
+                      onClick={() => handleAddDecoration(item)}
+                    >
+                      <div className="studio-palette__top">
+                        <strong>{item.name}</strong>
+                        <span className="studio-pro-tag">{lockedByPro ? 'PRO · Lock' : 'PRO'}</span>
+                      </div>
+                      <span>{item.category}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
