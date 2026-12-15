@@ -66,6 +66,7 @@ function CafeScene3D({
   selectedId = null,
   onSelectDecoration,
   onMoveDecoration,
+  onMenuClick,
   showOverlayControls = true,
   className = '',
 }) {
@@ -75,6 +76,7 @@ function CafeScene3D({
   const [contextLost, setContextLost] = useState(false);
   const [autoRotate, setAutoRotate] = useState(!interactive);
   const [controlsHidden, setControlsHidden] = useState(false);
+  const [hoveringMenu, setHoveringMenu] = useState(false);
 
   // Refs so Three.js loop & click handlers always read latest props without recreating WebGLRenderer
   const engineRef = useRef(null);
@@ -84,6 +86,7 @@ function CafeScene3D({
   const sceneConfigRef = useRef(sceneConfig);
   const onSelectRef = useRef(onSelectDecoration);
   const onMoveRef = useRef(onMoveDecoration);
+  const onMenuClickRef = useRef(onMenuClick);
 
   useEffect(() => {
     autoRotateRef.current = autoRotate;
@@ -111,6 +114,10 @@ function CafeScene3D({
   useEffect(() => {
     onMoveRef.current = onMoveDecoration;
   }, [onMoveDecoration]);
+
+  useEffect(() => {
+    onMenuClickRef.current = onMenuClick;
+  }, [onMenuClick]);
 
   const handleResetView = useCallback(() => {
     const engine = engineRef.current;
@@ -255,8 +262,23 @@ function CafeScene3D({
       pointerDown.y = e.clientY;
     };
 
+    const onPointerMove = (e) => {
+      if (interactiveRef.current || !onMenuClickRef.current) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const propHits = raycaster.intersectObjects(decorationsGroup.children, true);
+      const isMenuHit =
+        propHits.length > 0 && propHits[0].object.userData?.decorationType === 'CHALKBOARD_MENU';
+      canvas.style.cursor = isMenuHit ? 'pointer' : 'grab';
+      setHoveringMenu((prev) => (prev === isMenuHit ? prev : isMenuHit));
+    };
+
     const onPointerUp = (e) => {
-      if (!interactiveRef.current) return;
       const dist = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
       if (dist > 5) return; // Ignore OrbitControls drags
 
@@ -266,6 +288,16 @@ function CafeScene3D({
         -((e.clientY - rect.top) / rect.height) * 2 + 1
       );
       raycaster.setFromCamera(ndc, camera);
+
+      // Storefront view: clicking the 3D chalkboard menu opens the café menu
+      if (!interactiveRef.current) {
+        if (!onMenuClickRef.current) return;
+        const propHits = raycaster.intersectObjects(decorationsGroup.children, true);
+        if (propHits.length > 0 && propHits[0].object.userData?.decorationType === 'CHALKBOARD_MENU') {
+          onMenuClickRef.current();
+        }
+        return;
+      }
 
       // First check if user clicked an existing decoration
       const propHits = raycaster.intersectObjects(decorationsGroup.children, true);
@@ -325,6 +357,7 @@ function CafeScene3D({
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
 
     // ResizeObserver for crisp viewport sizing
@@ -400,6 +433,7 @@ function CafeScene3D({
       if (animTimeoutId) clearTimeout(animTimeoutId);
       resizeObserver.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
@@ -503,6 +537,9 @@ function CafeScene3D({
   }, [decorations, interactive, selectedId]);
 
   const skyMeta = SKY_MOODS.find((s) => s.id === skyMood) || SKY_MOODS[0];
+  const hasChalkboard = Boolean(
+    (sceneConfig?.decorations || []).some((d) => d.type === 'CHALKBOARD_MENU')
+  );
 
   return (
     <div
@@ -516,6 +553,12 @@ function CafeScene3D({
         role="img"
         aria-label={`Interactive 3D storefront for ${cafeName}`}
       />
+
+      {hoveringMenu && !interactive && onMenuClick && (
+        <div className="cafe-3d-menu-tooltip" role="status">
+          📋 Click chalkboard to view menu
+        </div>
+      )}
 
       {/* Fallback if WebGL unavailable or context lost */}
       {(!webglReady || contextLost) && (
@@ -537,7 +580,9 @@ function CafeScene3D({
               <span className="cafe-3d-dock__hint">
                 {interactive
                   ? 'Drag to orbit · Click prop to select · Click café to place'
-                  : 'Drag to orbit · Scroll to zoom'}
+                  : onMenuClick && hasChalkboard
+                    ? 'Drag to orbit · Click the chalkboard to open menu'
+                    : 'Drag to orbit · Scroll to zoom'}
               </span>
               <button
                 type="button"
