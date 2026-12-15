@@ -13,6 +13,7 @@ const {
   setEnabledSchema,
   setQuantitySchema,
   setAvailableTodaySchema,
+  setSurplusDealSchema,
 } = require('../validators/food.validator');
 
 const router = express.Router({ mergeParams: true });
@@ -92,6 +93,15 @@ router.patch(
   requireUnsuspendedCafe,
   validate(setAvailableTodaySchema),
   foodController.setAvailableToday
+);
+
+router.patch(
+  '/:foodId/surplus',
+  authenticate,
+  requireCafeOwnership,
+  requireUnsuspendedCafe,
+  validate(setSurplusDealSchema),
+  foodController.setSurplusDeal
 );
 
 router.post(
