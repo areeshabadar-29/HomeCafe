@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import useCafe from '../../hooks/useCafe';
@@ -23,6 +23,29 @@ function Navbar() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const notifWrapRef = useRef(null);
+
+  useEffect(() => {
+    setNotifOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!notifOpen) return undefined;
+    function handlePointerDown(e) {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setNotifOpen(false);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifOpen]);
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const isDriver = user?.role === 'DRIVER';
@@ -170,7 +193,7 @@ function Navbar() {
           </button>
 
           {isAuthenticated && (
-            <div className="topbar-notif-wrap">
+            <div className="topbar-notif-wrap" ref={notifWrapRef}>
               <button
                 type="button"
                 className="topbar__theme-btn"
@@ -191,15 +214,26 @@ function Navbar() {
                 <div className="notif-dropdown" role="region" aria-label={t('navNotifications')}>
                   <div className="notif-dropdown__head">
                     <strong>{t('navNotifications')}</strong>
-                    {unreadCount > 0 && (
+                    <div className="notif-dropdown__head-actions">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          className="text-link-btn"
+                          onClick={handleMarkAllRead}
+                        >
+                          {t('navMarkAllRead')}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="text-link-btn"
-                        onClick={handleMarkAllRead}
+                        className="notif-dropdown__close"
+                        aria-label={t('dismiss')}
+                        title={t('dismiss')}
+                        onClick={() => setNotifOpen(false)}
                       >
-                        {t('navMarkAllRead')}
+                        ✕
                       </button>
-                    )}
+                    </div>
                   </div>
                   {notifications.length === 0 ? (
                     <p className="cafe-card__meta" style={{ margin: '8px 0 0' }}>
