@@ -366,7 +366,7 @@ async function getLeaderboard(userId = null) {
   }
 
   const enrichedCafes = cafes.map((cafe) => {
-    const stats = ratingStats.byCafeId.get(cafe.id);
+    const stats = ratingStats.byCafeId?.[cafe.id] || null;
     const totalOrders = ordersByCafe.get(cafe.id) || 0;
     const customerMap = customersByCafe.get(cafe.id) || new Map();
     const repeatCustomers = [...customerMap.values()].filter((cnt) => cnt >= 2).length;
