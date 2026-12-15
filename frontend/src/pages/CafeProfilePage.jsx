@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { useParams, Link } from 'react-router-dom';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
+import communityApi from '../api/community.api';
 import useAuth from '../hooks/useAuth';
 import useCart from '../hooks/useCart';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
+import TiffinPassBanner from '../components/cafe/TiffinPassBanner.jsx';
 import StarRating from '../components/common/StarRating.jsx';
 
 const CafeScene3D = lazy(() => import('../components/cafe/CafeScene3D.jsx'));
@@ -32,6 +34,15 @@ function CafeProfilePage() {
   const [showPopupModal, setShowPopupModal] = useState(false);
   const [showMenuModal, setShowMenuModal] = useState(false);
   const menuSectionRef = useRef(null);
+
+  // Follow & Favorite community state
+  const [communityState, setCommunityState] = useState({
+    followerCount: 0,
+    favoriteCount: 0,
+    following: false,
+    favorited: false,
+  });
+  const [togglingCommunity, setTogglingCommunity] = useState(false);
 
   // Review form state
   const [reviewForm, setReviewForm] = useState({
@@ -79,8 +90,14 @@ function CafeProfilePage() {
           }
         }
 
-        const rev = await cafeApi.getCafeReviews(data.cafe.id);
-        if (!cancelled) setReviewsData(rev);
+        const [rev, comm] = await Promise.all([
+          cafeApi.getCafeReviews(data.cafe.id),
+          communityApi.getCafeCommunityState(data.cafe.id).catch(() => null),
+        ]);
+        if (!cancelled) {
+          setReviewsData(rev);
+          if (comm) setCommunityState(comm);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -111,6 +128,40 @@ function CafeProfilePage() {
     }, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  async function handleToggleFollow() {
+    if (!isAuthenticated || !profile?.cafe?.id) return;
+    setTogglingCommunity(true);
+    try {
+      const res = await communityApi.toggleFollow(profile.cafe.id);
+      setCommunityState((prev) => ({
+        ...prev,
+        following: res.following,
+        followerCount: res.followerCount,
+      }));
+    } catch {
+      // ignore transient error
+    } finally {
+      setTogglingCommunity(false);
+    }
+  }
+
+  async function handleToggleFavorite() {
+    if (!isAuthenticated || !profile?.cafe?.id) return;
+    setTogglingCommunity(true);
+    try {
+      const res = await communityApi.toggleFavorite(profile.cafe.id);
+      setCommunityState((prev) => ({
+        ...prev,
+        favorited: res.favorited,
+        favoriteCount: res.favoriteCount,
+      }));
+    } catch {
+      // ignore transient error
+    } finally {
+      setTogglingCommunity(false);
+    }
+  }
 
   function dismissPopup() {
     if (profile?.cafe?.popupNote) {
@@ -353,9 +404,58 @@ function CafeProfilePage() {
                 ) : (
                   <span className="cafe-card__meta">No customer ratings yet</span>
                 )}
+
+                <div className="kitchen-community-actions">
+                  {isAuthenticated ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-pressed={communityState.following}
+                        disabled={togglingCommunity}
+                        className={`filter-pill ${
+                          communityState.following ? 'filter-pill--active' : ''
+                        }`}
+                        onClick={handleToggleFollow}
+                      >
+                        {communityState.following ? '✓ Following' : '+ Follow'}
+                        {communityState.followerCount > 0
+                          ? ` (${communityState.followerCount})`
+                          : ''}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={communityState.favorited}
+                        disabled={togglingCommunity}
+                        className={`filter-pill ${
+                          communityState.favorited ? 'filter-pill--active' : ''
+                        }`}
+                        onClick={handleToggleFavorite}
+                      >
+                        {communityState.favorited ? '♥ Saved' : '♡ Save'}
+                      </button>
+                    </>
+                  ) : (
+                    communityState.followerCount > 0 && (
+                      <span className="cafe-card__meta tabular-nums">
+                        {communityState.followerCount}{' '}
+                        {communityState.followerCount === 1 ? 'follower' : 'followers'}
+                      </span>
+                    )
+                  )}
+                </div>
               </div>
             </div>
           </div>
+
+          <TiffinPassBanner
+            cafe={cafe}
+            avgDishPrice={
+              allDishes.length > 0
+                ? allDishes.reduce((s, d) => s + Number(d.price || 0), 0) / allDishes.length
+                : 320
+            }
+            isAuthenticated={isAuthenticated}
+          />
 
           {cafe.popupNote && (
             <div className="kitchen-note-banner">
