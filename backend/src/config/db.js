@@ -501,6 +501,9 @@ function createMockPrisma() {
     messages: [],
     notifications: [],
     addresses: [],
+    favorites: [],
+    follows: [],
+    tiffinPasses: [],
   };
 
   function pick(obj, select) {
@@ -574,6 +577,14 @@ function createMockPrisma() {
       }
       if (key === 'orderId_type' && modelName === 'conversation') {
         if (item.orderId !== cond.orderId || item.type !== cond.type) return false;
+        continue;
+      }
+      if (key === 'userId_cafeId' && modelName === 'favorite') {
+        if (item.userId !== cond.userId || item.cafeId !== cond.cafeId) return false;
+        continue;
+      }
+      if (key === 'followerId_cafeId' && modelName === 'follow') {
+        if (item.followerId !== cond.followerId || item.cafeId !== cond.cafeId) return false;
         continue;
       }
       if (modelName === 'order' && key === 'deliveryAssignment' && cond === null) {
@@ -1596,6 +1607,133 @@ function createMockPrisma() {
         };
         store.addresses.push(entry);
         return { ...entry };
+      },
+    },
+
+    favorite: {
+      findUnique: async ({ where }) => {
+        const found = store.favorites.find((f) => matchWhere(f, where, 'favorite'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where, include } = {}) => {
+        const list = store.favorites.filter((f) => matchWhere(f, where, 'favorite'));
+        return list.map((f) => {
+          const out = { ...f };
+          if (include?.cafe) {
+            const cafe = store.cafes.find((c) => c.id === f.cafeId) || null;
+            out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+          }
+          return out;
+        });
+      },
+      count: async ({ where } = {}) =>
+        store.favorites.filter((f) => matchWhere(f, where, 'favorite')).length,
+      create: async ({ data }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          cafeId: data.cafeId,
+          createdAt: new Date(),
+        };
+        store.favorites.push(entry);
+        return { ...entry };
+      },
+      delete: async ({ where }) => {
+        const idx = store.favorites.findIndex((f) => matchWhere(f, where, 'favorite'));
+        if (idx === -1) throw new Error('Favorite not found');
+        const [removed] = store.favorites.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    follow: {
+      findUnique: async ({ where }) => {
+        const found = store.follows.find((f) => matchWhere(f, where, 'follow'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where } = {}) =>
+        store.follows.filter((f) => matchWhere(f, where, 'follow')).map((f) => ({ ...f })),
+      count: async ({ where } = {}) =>
+        store.follows.filter((f) => matchWhere(f, where, 'follow')).length,
+      create: async ({ data }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          followerId: data.followerId,
+          cafeId: data.cafeId,
+          createdAt: new Date(),
+        };
+        store.follows.push(entry);
+        return { ...entry };
+      },
+      delete: async ({ where }) => {
+        const idx = store.follows.findIndex((f) => matchWhere(f, where, 'follow'));
+        if (idx === -1) throw new Error('Follow not found');
+        const [removed] = store.follows.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    tiffinPass: {
+      findUnique: async ({ where, include }) => {
+        const found = store.tiffinPasses.find((p) => matchWhere(p, where, 'tiffinPass'));
+        if (!found) return null;
+        const out = { ...found };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === found.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.tiffinPasses.filter((p) => matchWhere(p, where, 'tiffinPass'));
+        list = sortItems(list, orderBy);
+        return list.map((p) => {
+          const out = { ...p };
+          if (include?.cafe) {
+            const cafe = store.cafes.find((c) => c.id === p.cafeId) || null;
+            out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+          }
+          return out;
+        });
+      },
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const entry = {
+          id: crypto.randomUUID(),
+          customerId: data.customerId,
+          cafeId: data.cafeId,
+          planType: data.planType,
+          mealSlot: data.mealSlot || 'LUNCH',
+          totalMeals: Number(data.totalMeals),
+          remainingMeals: Number(data.remainingMeals),
+          pricePaid: Number(data.pricePaid),
+          discountPercent: Number(data.discountPercent ?? 10),
+          skippedDates: data.skippedDates ?? null,
+          status: data.status || 'ACTIVE',
+          nextDeliveryDate: data.nextDeliveryDate ?? null,
+          notes: data.notes ?? null,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.tiffinPasses.push(entry);
+        const out = { ...entry };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === entry.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.tiffinPasses.findIndex((p) => matchWhere(p, where, 'tiffinPass'));
+        if (idx === -1) throw new Error('Tiffin pass not found');
+        store.tiffinPasses[idx] = { ...store.tiffinPasses[idx], ...data, updatedAt: new Date() };
+        const updated = store.tiffinPasses[idx];
+        const out = { ...updated };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === updated.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
       },
     },
 
