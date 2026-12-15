@@ -6723,6 +6723,234 @@ html[data-lang='ur'] .tabular-nums {
   border-color: rgba(252, 211, 77, 0.35);
 }
 
+/* --- Phase 9: End-of-Day Surplus Saver, Student Budget Meals, Social Importer & 9:16 Story Poster --- */
+.food-card__price-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.food-card__price-strike {
+  font-size: 0.82rem;
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.food-card__price-surplus {
+  color: var(--color-primary);
+}
+
+.surplus-active-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+.surplus-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+[data-theme='dark'] .surplus-pill {
+  background: rgba(146, 64, 14, 0.32);
+  color: #fde68a;
+  border-color: rgba(252, 211, 77, 0.38);
+}
+
+.surplus-image-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: #c84b31;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.surplus-clear-link {
+  margin-top: 0;
+  padding: 2px 6px;
+  min-height: auto;
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.surplus-clear-link:hover {
+  color: var(--color-text);
+}
+
+.surplus-picker-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+}
+
+.budget-strip {
+  margin: 1rem 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.budget-strip__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.budget-strip__pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-pill--surplus {
+  border-color: #f59e0b;
+  color: #92400e;
+  background: #fffbeb;
+}
+
+[data-theme='dark'] .filter-pill--surplus {
+  background: rgba(146, 64, 14, 0.28);
+  color: #fde68a;
+  border-color: rgba(252, 211, 77, 0.4);
+}
+
+.surplus-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.surplus-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  text-decoration: none;
+  color: var(--color-text);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.surplus-mini-card:hover {
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.surplus-mini-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.social-importer-card {
+  border-color: var(--color-forest);
+  background: var(--color-surface-warm);
+}
+
+.social-importer__textarea {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.social-importer__preview {
+  margin-top: 12px;
+}
+
+.social-importer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.social-importer__row {
+  display: grid;
+  grid-template-columns: auto 1fr 100px 82px;
+  gap: 8px;
+  align-items: center;
+}
+
+.social-importer__row input {
+  margin-top: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.social-importer__row--skipped {
+  opacity: 0.5;
+}
+
+@media (max-width: 640px) {
+  .social-importer__row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.story-poster-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 20px;
+  align-items: start;
+}
+
+.story-poster-preview-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.story-poster-canvas {
+  width: 250px;
+  height: 444px;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+  background: var(--color-surface-warm);
+}
+
+@media (max-width: 820px) {
+  .story-poster-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 
