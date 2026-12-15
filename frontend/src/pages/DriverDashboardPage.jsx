@@ -7,6 +7,14 @@ import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatPaymentMethod, formatPaymentStatus } from '../utils/savedDetails';
 
+const VEHICLE_OPTIONS = [
+  { value: 'BIKE', label: 'Motorbike' },
+  { value: 'SCOOTER', label: 'Scooter' },
+  { value: 'BICYCLE', label: 'Bicycle' },
+  { value: 'CAR', label: 'Car' },
+  { value: 'VAN', label: 'Van' },
+];
+
 function DriverDashboardPage() {
   const { socket, unreadByOrder } = useSocket();
   const [profile, setProfile] = useState(null);
@@ -18,6 +26,9 @@ function DriverDashboardPage() {
   const [busyOrderId, setBusyOrderId] = useState(null);
   const [proposedFees, setProposedFees] = useState({});
   const [updatingLocation, setUpdatingLocation] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState(false);
+  const [vehicleForm, setVehicleForm] = useState({ vehicleType: 'BIKE', plateNumber: '' });
+  const [savingVehicle, setSavingVehicle] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -194,6 +205,41 @@ function DriverDashboardPage() {
     }
   }
 
+  function openVehicleEditor() {
+    setVehicleForm({
+      vehicleType: profile?.vehicleType || 'BIKE',
+      plateNumber: profile?.plateNumber || '',
+    });
+    setEditingVehicle(true);
+    setError('');
+    setNotice('');
+  }
+
+  async function handleSaveVehicle(e) {
+    e.preventDefault();
+    const plate = vehicleForm.plateNumber.trim();
+    if (plate.length < 2) {
+      setError('Please enter a valid vehicle plate number.');
+      return;
+    }
+    setSavingVehicle(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await driverApi.updateMyProfile({
+        vehicleType: vehicleForm.vehicleType,
+        plateNumber: plate.toUpperCase(),
+      });
+      setProfile(updated);
+      setEditingVehicle(false);
+      setNotice('Vehicle details updated.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update vehicle details.');
+    } finally {
+      setSavingVehicle(false);
+    }
+  }
+
   if (loading) {
     return <p className="container storefront">Loading driver dashboard…</p>;
   }
@@ -214,6 +260,13 @@ function DriverDashboardPage() {
           <button
             type="button"
             className="button--secondary"
+            onClick={() => (editingVehicle ? setEditingVehicle(false) : openVehicleEditor())}
+          >
+            {editingVehicle ? 'Close vehicle' : 'Edit vehicle'}
+          </button>
+          <button
+            type="button"
+            className="button--secondary"
             disabled={updatingLocation}
             onClick={handleUpdateLocation}
           >
@@ -224,6 +277,59 @@ function DriverDashboardPage() {
           </button>
         </div>
       </div>
+
+      {editingVehicle && (
+        <form
+          className="panel-card driver-vehicle-form"
+          onSubmit={handleSaveVehicle}
+          style={{ marginTop: '0.85rem' }}
+        >
+          <div className="driver-vehicle-form__fields">
+            <div>
+              <label htmlFor="driver-vehicle-type">Vehicle type</label>
+              <select
+                id="driver-vehicle-type"
+                value={vehicleForm.vehicleType}
+                onChange={(e) =>
+                  setVehicleForm((prev) => ({ ...prev, vehicleType: e.target.value }))
+                }
+              >
+                {VEHICLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="driver-plate-number">Number plate</label>
+              <input
+                id="driver-plate-number"
+                type="text"
+                maxLength={40}
+                placeholder="e.g. LEB-2735"
+                value={vehicleForm.plateNumber}
+                onChange={(e) =>
+                  setVehicleForm((prev) => ({ ...prev, plateNumber: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <div className="driver-vehicle-form__actions">
+            <button type="submit" disabled={savingVehicle}>
+              {savingVehicle ? 'Saving…' : 'Save vehicle'}
+            </button>
+            <button
+              type="button"
+              className="button--secondary"
+              disabled={savingVehicle}
+              onClick={() => setEditingVehicle(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Approval status banner */}
       {profile && !profile.canDeliver && (
