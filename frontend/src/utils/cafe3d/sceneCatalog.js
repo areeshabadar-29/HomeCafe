@@ -111,8 +111,8 @@ export const DECORATION_CATALOG = [
     minPlan: 'BASIC',
     placement: 'ground',
     defaultPos: { x: 2.85, y: 0, z: 1.15 },
-    defaultColor: '#FBBF24',
-    supportsColor: false,
+    defaultColor: '#F59E0B',
+    supportsColor: true,
     supportsLabel: false,
   },
   {
