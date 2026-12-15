@@ -190,6 +190,9 @@ a {
 }
 
 .topbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   text-decoration: none;
   color: var(--color-muted);
   font-weight: 600;
