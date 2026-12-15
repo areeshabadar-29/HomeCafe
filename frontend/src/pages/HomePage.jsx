@@ -159,6 +159,9 @@ function HomePage() {
               Tonight&apos;s Surplus Deals
               {surplusFoods.length > 0 ? ` (${surplusFoods.length})` : ''}
             </Link>
+            <Link to="/community" className="filter-pill">
+              ★ Hall of Taste
+            </Link>
           </div>
         </div>
 
