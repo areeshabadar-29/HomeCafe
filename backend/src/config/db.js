@@ -1032,6 +1032,8 @@ function createMockPrisma() {
           preparationTimeMinutes: data.preparationTimeMinutes ?? null,
           availableQuantity: data.availableQuantity ?? 0,
           dailyCapacity: data.dailyCapacity ?? data.availableQuantity ?? 0,
+          surplusDiscountPercent: data.surplusDiscountPercent ?? null,
+          surplusExpiresAt: data.surplusExpiresAt ?? null,
           customizationConfig: data.customizationConfig ?? null,
           isEnabled: data.isEnabled ?? true,
           createdAt: ts,
