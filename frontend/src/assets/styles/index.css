@@ -6951,6 +6951,201 @@ html[data-lang='ur'] .tabular-nums {
   }
 }
 
+/* --- Phase 10: Student Tiffin Pass, Hall of Taste Leaderboard, Live Delivery Map & Print Ticket --- */
+.tiffin-pass-banner {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+}
+
+.tiffin-pass-banner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tiffin-pass-banner__body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tiffin-pass-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.tiffin-pass-banner__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.tiffin-pass-banner__footer button {
+  margin-top: 0;
+}
+
+.tiffin-passes-section {
+  margin: 0.75rem 0 1.4rem;
+}
+
+.tiffin-pass-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.tiffin-credits-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.tiffin-credits-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-forest);
+  transition: width 0.25s ease;
+}
+
+.tiffin-pass-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tiffin-pass-card__actions button {
+  margin-top: 0;
+}
+
+.kitchen-community-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.leaderboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.leaderboard-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.leaderboard-card__rank {
+  min-width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1rem;
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  color: var(--color-heading-accent);
+  flex-shrink: 0;
+}
+
+.leaderboard-card__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.leaderboard-card__title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.leaderboard-card__name {
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: 1.04rem;
+}
+
+.leaderboard-card__name:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.leaderboard-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.leaderboard-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .leaderboard-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.live-delivery-map {
+  width: 100%;
+  height: 210px;
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  z-index: 1;
+}
+
+.live-map-pin span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.live-map-pin--driver span {
+  background: #c84b31;
+}
+
+.live-map-pin--drop span {
+  background: #1b4d3e;
+}
+
+.rail-card__utility-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
 
 
 
