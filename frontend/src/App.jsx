@@ -33,6 +33,7 @@ import AddressesPage from './pages/AddressesPage.jsx';
 import DriverDashboardPage from './pages/DriverDashboardPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import FeedbackPage from './pages/FeedbackPage.jsx';
+import CommunityPage from './pages/CommunityPage.jsx';
 
 function OwnerSectionRoute({ section }) {
   return (
@@ -153,6 +154,7 @@ function App() {
 
                       <Route path="/admin" element={<AdminDashboardPage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
+                      <Route path="/community" element={<CommunityPage />} />
                     </Routes>
                   </main>
                   <StickyTiffinBar />
