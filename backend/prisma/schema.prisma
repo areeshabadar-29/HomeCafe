@@ -37,9 +37,11 @@ model User {
   passwordHash         String
   phone                String?
   avatarUrl            String?
-  role                 String   @default("CUSTOMER") // CUSTOMER | CAFE_OWNER | DRIVER | SUPER_ADMIN
-  defaultPaymentMethod String   @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
-  isActive             Boolean  @default(true)
+  role                   String    @default("CUSTOMER") // CUSTOMER | CAFE_OWNER | DRIVER | SUPER_ADMIN
+  defaultPaymentMethod   String    @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
+  passwordResetTokenHash String?   @db.NVarChar(128)
+  passwordResetExpiresAt DateTime?
+  isActive               Boolean   @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
