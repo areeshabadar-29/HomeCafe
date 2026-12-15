@@ -73,9 +73,13 @@ if (env.nodeEnv === 'development') {
 app.use(
   rateLimit({
     windowMs: env.rateLimit.windowMs,
-    max: env.rateLimit.max,
+    max: env.nodeEnv === 'development' ? Math.max(env.rateLimit.max, 3000) : env.rateLimit.max,
     standardHeaders: true,
     legacyHeaders: false,
+    message: {
+      success: false,
+      message: 'Too many requests in a short time. Please wait a moment and try again.',
+    },
   })
 );
 
