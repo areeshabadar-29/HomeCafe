@@ -154,7 +154,7 @@ function CafeScene3D({
     renderer.setSize(width, targetHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 0.88;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -167,6 +167,7 @@ function CafeScene3D({
     const roomEnv = new RoomEnvironment();
     const envTarget = pmrem.fromScene(roomEnv, 0.04);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.35;
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -434,21 +435,21 @@ function CafeScene3D({
       engine.fillLight.color.setHex(0x6c87d6);
       engine.fillLight.intensity = 0.65;
     } else if (skyMood === 'GOLDEN_HOUR') {
-      engine.hemiLight.color.setHex(0xffe1b3);
-      engine.hemiLight.groundColor.setHex(0x6b5642);
-      engine.hemiLight.intensity = 0.95;
-      engine.keyLight.color.setHex(0xffc978);
-      engine.keyLight.intensity = 2.05;
-      engine.fillLight.color.setHex(0xffdfc4);
-      engine.fillLight.intensity = 0.55;
+      engine.hemiLight.color.setHex(0xffd6a5);
+      engine.hemiLight.groundColor.setHex(0x524034);
+      engine.hemiLight.intensity = 0.62;
+      engine.keyLight.color.setHex(0xffb86b);
+      engine.keyLight.intensity = 1.25;
+      engine.fillLight.color.setHex(0xc4b5fd);
+      engine.fillLight.intensity = 0.42;
     } else {
-      engine.hemiLight.color.setHex(0xfff5e4);
-      engine.hemiLight.groundColor.setHex(0x66785f);
-      engine.hemiLight.intensity = 0.98;
-      engine.keyLight.color.setHex(0xfff2d6);
-      engine.keyLight.intensity = 1.9;
-      engine.fillLight.color.setHex(0xd9e8ff);
-      engine.fillLight.intensity = 0.55;
+      engine.hemiLight.color.setHex(0xfff1db);
+      engine.hemiLight.groundColor.setHex(0x4f6149);
+      engine.hemiLight.intensity = 0.68;
+      engine.keyLight.color.setHex(0xffe9c2);
+      engine.keyLight.intensity = 1.25;
+      engine.fillLight.color.setHex(0xbad7ff);
+      engine.fillLight.intensity = 0.4;
     }
 
     disposeObjectTree(engine.envGroup);
