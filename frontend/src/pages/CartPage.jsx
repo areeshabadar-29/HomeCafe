@@ -196,17 +196,92 @@ function CartPage() {
     });
   }
 
+  function handleRemoveSavedTiffin(tiffin) {
+    cart.removeSavedTiffin(tiffin.cafeId);
+    showUndo({
+      message: `Removed saved tiffin from ${tiffin.cafeName}.`,
+      onUndo: () => cart.restoreSavedTiffin(tiffin),
+    });
+  }
+
+  function renderSavedTiffinsSection() {
+    const others = (cart.savedTiffins || []).filter((st) => st.cafeId !== cart.cafeId);
+    if (others.length === 0) return null;
+
+    return (
+      <section className="saved-tiffins-panel" aria-label="Saved tiffins from other kitchens">
+        <div className="section-header" style={{ marginBottom: '0.75rem' }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+              Saved tiffins from other kitchens ({others.length})
+            </h2>
+            <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
+              Switch to any saved kitchen tiffin to review and place that order.
+            </p>
+          </div>
+        </div>
+
+        <ul className="saved-tiffins-list">
+          {others.map((tiffin) => {
+            const count = tiffin.items.reduce((sum, i) => sum + i.quantity, 0);
+            const sumTotal =
+              Math.round(
+                tiffin.items.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0) * 100
+              ) / 100;
+            const preview = tiffin.items.map((i) => `${i.quantity}× ${i.name}`).join(', ');
+            return (
+              <li key={tiffin.cafeId} className="saved-tiffin-card">
+                <div className="saved-tiffin-card__info">
+                  <strong>{tiffin.cafeName}</strong>
+                  <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
+                    {count} {count === 1 ? 'item' : 'items'} · {preview}
+                  </p>
+                  <p className="saved-tiffin-card__total tabular-nums">
+                    {formatCurrency(sumTotal)}
+                  </p>
+                </div>
+                <div className="saved-tiffin-card__actions">
+                  <button
+                    type="button"
+                    className="btn-forest"
+                    onClick={() => {
+                      cart.switchToSavedTiffin(tiffin.cafeId);
+                      setError('');
+                    }}
+                  >
+                    Open &amp; order
+                  </button>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={() => handleRemoveSavedTiffin(tiffin)}
+                  >
+                    {t('remove')}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
+
   if (cart.isEmpty) {
     return (
       <div className="container storefront" style={{ maxWidth: 680 }}>
         <h1>{t('cartTitle')}</h1>
-        <div className="empty-panel">
-          <h3>{t('cartEmptyTitle')}</h3>
-          <p className="cafe-card__meta">{t('cartEmptySub')}</p>
-          <Link to="/browse" className="btn-primary" style={{ marginTop: '0.75rem' }}>
-            {t('cartBrowseBtn')}
-          </Link>
-        </div>
+        {cart.savedTiffins?.length > 0 ? (
+          renderSavedTiffinsSection()
+        ) : (
+          <div className="empty-panel">
+            <h3>{t('cartEmptyTitle')}</h3>
+            <p className="cafe-card__meta">{t('cartEmptySub')}</p>
+            <Link to="/browse" className="btn-primary" style={{ marginTop: '0.75rem' }}>
+              {t('cartBrowseBtn')}
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
@@ -531,6 +606,8 @@ function CartPage() {
                   : t('cartSignInToOrder')}
         </button>
       </form>
+
+      {renderSavedTiffinsSection()}
     </div>
   );
 }
