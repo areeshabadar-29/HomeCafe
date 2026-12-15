@@ -64,6 +64,36 @@ function serializeCustomizationConfig(input) {
   return hasAny ? JSON.stringify(parsed) : null;
 }
 
+function computeFoodPricing(food, now = new Date()) {
+  const originalPrice = food?.price != null ? Number(food.price) : null;
+  if (originalPrice === null) {
+    return {
+      originalPrice: null,
+      effectivePrice: null,
+      isSurplusActive: false,
+      surplusDiscountPercent: null,
+      surplusExpiresAt: null,
+    };
+  }
+
+  const pct = Number(food.surplusDiscountPercent || 0);
+  const expiresAt = food.surplusExpiresAt ? new Date(food.surplusExpiresAt) : null;
+  const isSurplusActive = Boolean(
+    pct >= 10 && pct <= 70 && expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt > now
+  );
+  const effectivePrice = isSurplusActive
+    ? Math.max(1, Math.round(originalPrice * (1 - pct / 100) * 100) / 100)
+    : originalPrice;
+
+  return {
+    originalPrice,
+    effectivePrice,
+    isSurplusActive,
+    surplusDiscountPercent: isSurplusActive ? pct : null,
+    surplusExpiresAt: isSurplusActive ? expiresAt : null,
+  };
+}
+
 function toPublicFood(food) {
   if (!food) return null;
   const availableQty = Number(food.availableQuantity ?? 0);
@@ -72,6 +102,7 @@ function toPublicFood(food) {
       ? Math.max(Number(food.dailyCapacity), availableQty)
       : Math.max(availableQty, 12);
   const customizationOptions = parseCustomizationConfig(food.customizationConfig);
+  const pricing = computeFoodPricing(food);
   return {
     id: food.id,
     cafeId: food.cafeId,
@@ -85,7 +116,12 @@ function toPublicFood(food) {
     ingredientList: parseIngredients(food.ingredients),
     // Prisma Decimal serialises to a string; hand the client a number so it
     // doesn't have to special-case money fields.
-    price: food.price != null ? Number(food.price) : null,
+    price: pricing.originalPrice,
+    originalPrice: pricing.originalPrice,
+    effectivePrice: pricing.effectivePrice,
+    isSurplusActive: pricing.isSurplusActive,
+    surplusDiscountPercent: pricing.surplusDiscountPercent,
+    surplusExpiresAt: pricing.surplusExpiresAt,
     preparationTimeMinutes: food.preparationTimeMinutes,
     availableQuantity: availableQty,
     dailyCapacity,
@@ -462,6 +498,22 @@ async function resetDailyStock(cafeId) {
   return listFoodsForCafe(cafeId, { publicOnly: false });
 }
 
+async function setSurplusDeal(cafeId, foodId, { discountPercent, durationHours = 3 }) {
+  await getOwnedFood(cafeId, foodId);
+  const isClearing = Number(discountPercent) === 0;
+  const food = await prisma.food.update({
+    where: { id: foodId },
+    data: {
+      surplusDiscountPercent: isClearing ? null : Number(discountPercent),
+      surplusExpiresAt: isClearing
+        ? null
+        : new Date(Date.now() + Number(durationHours || 3) * 60 * 60 * 1000),
+    },
+    include: { category: { select: { name: true } } },
+  });
+  return toPublicFood(food);
+}
+
 /**
  * Soft-disables instead of deleting when the dish has order history —
  * OrderItem rows reference it, and deleting would break past orders and
@@ -492,6 +544,7 @@ module.exports = {
   setEnabledState,
   setAvailableQuantity,
   setAvailableToday,
+  setSurplusDeal,
   duplicateFood,
   repeatYesterdaysMenu,
   resetDailyStock,
@@ -500,5 +553,6 @@ module.exports = {
   parseIngredients,
   normalizeIngredients,
   parseCustomizationConfig,
+  computeFoodPricing,
   toPublicFood,
 };
