@@ -22,6 +22,8 @@ function createMockPrisma() {
         phone: '+92 300 4112233',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -34,6 +36,8 @@ function createMockPrisma() {
         phone: '+92 321 5544332',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -46,6 +50,8 @@ function createMockPrisma() {
         phone: '+92 333 9988776',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -58,6 +64,8 @@ function createMockPrisma() {
         phone: '+92 301 7766554',
         avatarUrl: null,
         role: 'CUSTOMER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -521,7 +529,7 @@ function createMockPrisma() {
       return typeof value === 'string' && value.toLowerCase().includes(String(cond.contains).toLowerCase());
     }
     if ('gt' in cond) {
-      if (cond.gt instanceof Date) return new Date(value) > cond.gt;
+      if (cond.gt instanceof Date) return Boolean(value) && new Date(value) > cond.gt;
       if (!(Number(value) > Number(cond.gt))) return false;
     }
     if ('gte' in cond) {
@@ -881,6 +889,9 @@ function createMockPrisma() {
           phone: data.phone ?? null,
           avatarUrl: data.avatarUrl ?? null,
           role: data.role || 'CUSTOMER',
+          defaultPaymentMethod: data.defaultPaymentMethod || 'CASH_ON_DELIVERY',
+          passwordResetTokenHash: data.passwordResetTokenHash ?? null,
+          passwordResetExpiresAt: data.passwordResetExpiresAt ?? null,
           isActive: data.isActive ?? true,
           createdAt: ts,
           updatedAt: ts,
