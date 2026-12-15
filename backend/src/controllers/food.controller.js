@@ -81,6 +81,22 @@ const setAvailableToday = asyncHandler(async (req, res) => {
   );
 });
 
+const setSurplusDeal = asyncHandler(async (req, res) => {
+  const food = await foodService.setSurplusDeal(
+    req.params.cafeId,
+    req.params.foodId,
+    req.body
+  );
+  sendSuccess(
+    res,
+    200,
+    food.isSurplusActive
+      ? `Surplus deal activated (${food.surplusDiscountPercent}% off)`
+      : 'Surplus deal removed',
+    { food }
+  );
+});
+
 const duplicateFood = asyncHandler(async (req, res) => {
   const food = await foodService.duplicateFood(req.params.cafeId, req.params.foodId);
   sendSuccess(res, 201, 'Dish duplicated', { food });
@@ -117,6 +133,7 @@ module.exports = {
   setEnabledState,
   setAvailableQuantity,
   setAvailableToday,
+  setSurplusDeal,
   duplicateFood,
   repeatYesterdaysMenu,
   resetDailyStock,
