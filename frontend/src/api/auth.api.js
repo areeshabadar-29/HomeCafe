@@ -36,6 +36,16 @@ async function updatePreferences({ defaultPaymentMethod }) {
   return data.data.user;
 }
 
+async function forgotPassword({ email }) {
+  const { data } = await client.post('/auth/forgot-password', { email });
+  return data.data;
+}
+
+async function resetPassword({ token, newPassword }) {
+  const { data } = await client.post('/auth/reset-password', { token, newPassword });
+  return data.data;
+}
+
 async function getSuperAdminStatus() {
   const { data } = await client.get('/auth/super-admin/status');
   return data.data; // { claimed, envConfigured }
@@ -53,6 +63,8 @@ export default {
   logout,
   getMe,
   updatePreferences,
+  forgotPassword,
+  resetPassword,
   getSuperAdminStatus,
   claimSuperAdmin,
 };
