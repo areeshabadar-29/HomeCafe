@@ -50,7 +50,23 @@ async function main() {
     },
   });
 
-  const cafe1 = await prisma.cafe.upsert({
+  const sanaDefaultSceneConfig = JSON.stringify({
+    enabled: true,
+    theme: 'PARISIAN_AWNING',
+    skyMood: 'GOLDEN_HOUR',
+    signSubtitle: 'Biryani & Homestyle Karahi',
+    decorations: [
+      { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+      { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
+      { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1 },
+      { id: 'dec-4', type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: 'FRESH BIRYANI' },
+      { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1 },
+      { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, label: 'HOT & FRESH' },
+      { id: 'dec-7', type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1 },
+    ],
+  });
+
+  let cafe1 = await prisma.cafe.upsert({
     where: { slug: 'sanas-kitchen' },
     update: {},
     create: {
@@ -63,21 +79,7 @@ async function main() {
       awningColor: '#C84B31',
       popupNote: "Only 8 Biryani plates left for today's lunch batch — hurry up!",
       popupNoteUpdatedAt: now,
-      sceneConfig: JSON.stringify({
-        enabled: true,
-        theme: 'PARISIAN_AWNING',
-        skyMood: 'GOLDEN_HOUR',
-        signSubtitle: 'Biryani & Homestyle Karahi',
-        decorations: [
-          { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
-          { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
-          { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1 },
-          { id: 'dec-4', type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: 'FRESH BIRYANI' },
-          { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1 },
-          { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, label: 'HOT & FRESH' },
-          { id: 'dec-7', type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1 },
-        ],
-      }),
+      sceneConfig: sanaDefaultSceneConfig,
       bannerImageUrl: '/assets/images/cafe_kitchen_banner_1796123131707.jpg',
       locationText: 'Gulberg III, Lahore',
       latitude: 31.5102,
@@ -90,6 +92,13 @@ async function main() {
       isActive: true,
     },
   });
+
+  if (!cafe1.sceneConfig) {
+    cafe1 = await prisma.cafe.update({
+      where: { id: cafe1.id },
+      data: { sceneConfig: sanaDefaultSceneConfig },
+    });
+  }
 
   const cafe2 = await prisma.cafe.upsert({
     where: { slug: 'warm-crumb-bakery' },
