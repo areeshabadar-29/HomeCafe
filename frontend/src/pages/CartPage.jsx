@@ -13,6 +13,7 @@ import CartLineItem from '../components/cart/CartLineItem.jsx';
 import { formatCurrency } from '../utils/format';
 import {
   PAYMENT_METHOD_OPTIONS,
+  getPaymentMethodOption,
   formatAddressLabel,
 } from '../utils/savedDetails';
 import {
@@ -297,6 +298,7 @@ function CartPage() {
   const deliveryFee =
     fulfillmentType === 'DELIVERY' ? Math.round(Number(cafe?.defaultDeliveryFee || 0) * 100) / 100 : 0;
   const liveTotal = Math.round((Math.max(0, cart.subtotal - discountAmount) + deliveryFee) * 100) / 100;
+  const selectedPaymentOption = getPaymentMethodOption(paymentMethod);
 
   return (
     <div className="container storefront" style={{ maxWidth: 720 }}>
@@ -503,9 +505,16 @@ function CartPage() {
           </div>
         )}
 
-        {/* Payment method preference (no raw card credentials stored) */}
+        {/* Payment method preference (COD + Sandbox providers; no raw card credentials stored) */}
         <div className="checkout-block">
-          <span className="checkout-block__label">Payment method</span>
+          <div className="section-header" style={{ marginBottom: '0.45rem' }}>
+            <span className="checkout-block__label" style={{ margin: 0 }}>
+              Payment method
+            </span>
+            <span className="payment-mode-pill">
+              {selectedPaymentOption.badge}
+            </span>
+          </div>
           <div className="payment-choice-grid" role="group" aria-label="Payment method">
             {PAYMENT_METHOD_OPTIONS.map((opt) => {
               const selected = paymentMethod === opt.value;
@@ -517,21 +526,31 @@ function CartPage() {
                   onClick={() => setPaymentMethod(opt.value)}
                   className={`payment-choice-card ${selected ? 'payment-choice-card--active' : ''}`}
                 >
-                  <strong>{opt.label}</strong>
+                  <div className="payment-choice-card__top">
+                    <strong>{opt.label}</strong>
+                    <span className="payment-choice-card__badge">{opt.badge}</span>
+                  </div>
                   <span>{opt.hint}</span>
                 </button>
               );
             })}
           </div>
+          <p className="payment-checkout-note" role="status">
+            {selectedPaymentOption.checkoutNote}
+          </p>
           {isAuthenticated && paymentMethod !== user?.defaultPaymentMethod && (
-            <label style={{ fontWeight: 400, marginTop: '0.5rem' }}>
-              <input
-                type="checkbox"
-                checked={savePaymentDefault}
-                onChange={(e) => setSavePaymentDefault(e.target.checked)}
-              />{' '}
-              Save as my default payment method
-            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={savePaymentDefault}
+              onClick={() => setSavePaymentDefault((v) => !v)}
+              className={`browse-pill-chip ${savePaymentDefault ? 'browse-pill-chip--active' : ''}`}
+              style={{ marginTop: '0.55rem' }}
+            >
+              {savePaymentDefault
+                ? `Saving ${selectedPaymentOption.shortLabel} as default`
+                : `Save ${selectedPaymentOption.shortLabel} as my default`}
+            </button>
           )}
         </div>
 
@@ -571,6 +590,12 @@ function CartPage() {
               </span>
             </p>
           )}
+          <p className="cart-summary-row">
+            <span>Payment</span>
+            <span>
+              {selectedPaymentOption.label} ({selectedPaymentOption.badge})
+            </span>
+          </p>
           <p className="cart-summary">
             <span>Total</span>
             <strong className="tabular-nums">{formatCurrency(liveTotal)}</strong>
