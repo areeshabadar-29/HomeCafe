@@ -45,10 +45,11 @@ function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
     <div className="voice-assistant-card">
       <div className="section-header" style={{ marginBottom: '6px' }}>
         <div>
-          <h3 style={{ margin: 0 }}>Add a dish by voice</h3>
+          <h3 style={{ margin: 0 }}>Add a dish by voice (English &amp; Urdu)</h3>
           <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
-            Say e.g. &ldquo;Chicken Biryani 450 rupees 12 plates&rdquo; or &ldquo;چکن کڑاہی 1200 روپے
-            6 پلیٹ&rdquo;. You will review a preview before anything is saved.
+            Say e.g. &ldquo;Add Chicken Biryani 5 plates 450 Rs&rdquo;, &ldquo;New dish Chicken
+            Pulao price add krdo 500 Rs&rdquo;, or &ldquo;چکن کڑاہی 1200 روپے 6 پلیٹ&rdquo;. You
+            will review a preview before anything is saved.
           </p>
         </div>
       </div>
@@ -86,6 +87,13 @@ function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
               Discard preview
             </button>
           </div>
+
+          {preview.dish.price == null && (
+            <p className="form-notice" style={{ marginBottom: '10px' }}>
+              Dish name &amp; plates filled in! Enter the price (PKR) below and tap Confirm &amp;
+              Save dish.
+            </p>
+          )}
 
           <FoodForm
             key={preview.key}
