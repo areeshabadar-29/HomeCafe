@@ -10,7 +10,7 @@ import {
 } from '../../utils/cafe3d/sceneCatalog';
 
 const AWNING_SWATCHES = ['#C84B31', '#1B4D3E', '#D97706', '#2563EB', '#7C3AED', '#B91C1C'];
-const PROP_COLOR_SWATCHES = ['#F59E0B', '#EF4444', '#E5A93C', '#10B981', '#EC4899', '#FDE68A'];
+const PROP_COLOR_SWATCHES = ['#F59E0B', '#FF3B6B', '#06B6D4', '#8B5CF6', '#10B981', '#EC4899'];
 
 const DEFAULT_DRAFT = {
   enabled: true,
@@ -154,7 +154,14 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
     setError('');
     setNotice('');
     try {
-      await cafeApi.updateCafeScene(cafe.id, draft);
+      await cafeApi.updateCafeScene(cafe.id, {
+        enabled: draft.enabled,
+        theme: draft.theme,
+        skyMood: draft.skyMood,
+        awningColor: draft.awningAccent || cafe?.awningColor || '#C84B31',
+        signSubtitle: draft.signSubtitle,
+        decorations: draft.decorations,
+      });
       setNotice('3D storefront & decorations saved! Customers opening your kitchen now see it in 3D.');
       await onSaved?.();
     } catch (err) {
