@@ -817,6 +817,19 @@ function CafeDashboardPage({ section = 'rail' }) {
             onExecuteMarkOrderReady={async (orderId) => {
               await handleOrderTransition(orderId, 'READY');
             }}
+            onExecuteAddDish={async (fields) => {
+              await handleCreateFood(fields);
+            }}
+            onExecuteUpdatePrice={async (foodId, nextPrice) => {
+              const updated = await menuApi.updateFood(cafeId, foodId, { price: String(nextPrice) });
+              setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+            }}
+            onExecuteRepeatMenu={async () => {
+              await handleRepeatYesterday();
+            }}
+            onExecuteSetKitchenActive={async (nextActive) => {
+              await setActiveState(cafe.id, nextActive);
+            }}
           />
 
           {!cafe.isActive && (
