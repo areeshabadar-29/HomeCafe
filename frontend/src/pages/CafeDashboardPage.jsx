@@ -15,10 +15,12 @@ import CafeForm from '../components/cafe/CafeForm.jsx';
 import CafeDecoratorStudio from '../components/cafe/CafeDecoratorStudio.jsx';
 import OwnerSidebar from '../components/cafe/OwnerSidebar.jsx';
 import ShareCafePanel from '../components/cafe/ShareCafePanel.jsx';
+import MenuStoryPosterCard from '../components/cafe/MenuStoryPosterCard.jsx';
 import OnboardingChecklist from '../components/cafe/OnboardingChecklist.jsx';
 import OwnerReviewsPanel from '../components/cafe/OwnerReviewsPanel.jsx';
 import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
+import SocialCaptionImporter from '../components/food/SocialCaptionImporter.jsx';
 import OwnerOrderBoard from '../components/order/OwnerOrderBoard.jsx';
 import KitchenPrepList from '../components/order/KitchenPrepList.jsx';
 import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
@@ -80,6 +82,7 @@ function CafeDashboardPage({ section = 'rail' }) {
 
   const [addingFood, setAddingFood] = useState(false);
   const [editingFood, setEditingFood] = useState(null);
+  const [showSocialImporter, setShowSocialImporter] = useState(false);
 
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
@@ -432,6 +435,43 @@ function CafeDashboardPage({ section = 'rail' }) {
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update dish availability.');
     }
+  }
+
+  async function handleSetSurplusDeal(food, discountPercent, durationHours = 3) {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await menuApi.setFoodSurplusDeal(cafeId, food.id, {
+        discountPercent,
+        durationHours,
+      });
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      setNotice(
+        updated.isSurplusActive
+          ? `Surplus deal live on "${updated.name}": −${updated.surplusDiscountPercent}% (${formatCurrency(
+              updated.effectivePrice
+            )}) for ${durationHours} hours.`
+          : `Surplus deal ended on "${updated.name}".`
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update surplus deal.');
+    }
+  }
+
+  async function handleBulkImportDishes(items) {
+    setError('');
+    setNotice('');
+    let added = 0;
+    for (const item of items) {
+      await menuApi.createFood(cafeId, item);
+      added += 1;
+    }
+    const freshFoods = await menuApi.listOwnerFoods(cafeId);
+    setFoods(freshFoods);
+    setShowSocialImporter(false);
+    setNotice(
+      `Imported ${added} ${added === 1 ? 'dish' : 'dishes'} from your social post into Today’s Menu!`
+    );
   }
 
   async function handleDuplicateFood(food) {
@@ -1259,6 +1299,13 @@ function CafeDashboardPage({ section = 'rail' }) {
                 )}
                 <button
                   type="button"
+                  className="button--secondary"
+                  onClick={() => setShowSocialImporter((v) => !v)}
+                >
+                  {showSocialImporter ? 'Hide post importer' : 'Import IG / FB post'}
+                </button>
+                <button
+                  type="button"
                   className="btn-forest"
                   disabled={repeatingYesterday || foods.length === 0}
                   onClick={handleRepeatYesterday}
@@ -1278,6 +1325,16 @@ function CafeDashboardPage({ section = 'rail' }) {
                 </Link>
               </div>
             </div>
+
+            {showSocialImporter && (
+              <div style={{ marginTop: '0.9rem' }}>
+                <SocialCaptionImporter
+                  defaultQuantity={cafe.defaultQuantity || 10}
+                  onImportDishes={handleBulkImportDishes}
+                  onClose={() => setShowSocialImporter(false)}
+                />
+              </div>
+            )}
 
             {addingFood && (
               <div style={{ marginTop: '1rem' }}>
@@ -1335,6 +1392,7 @@ function CafeDashboardPage({ section = 'rail' }) {
                     }}
                     onToggleEnabled={handleToggleFoodEnabled}
                     onToggleAvailableToday={handleToggleAvailableToday}
+                    onSetSurplusDeal={handleSetSurplusDeal}
                     onDuplicate={handleDuplicateFood}
                     onQuantityChange={handleFoodQuantityChange}
                     onDelete={handleDeleteFood}
@@ -1661,6 +1719,7 @@ function CafeDashboardPage({ section = 'rail' }) {
       {tab === 'reviews' && (
         <section className="dashboard-section kitchen-ops-stack">
           <ShareCafePanel cafe={cafe} />
+          <MenuStoryPosterCard cafe={cafe} foods={foods} reviewSummary={reviewSummary} />
           <OwnerReviewsPanel reviewsData={reviewsData} />
         </section>
       )}
