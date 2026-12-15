@@ -209,7 +209,33 @@ function CafeDashboardPage({ section = 'rail' }) {
         setReviewsData(loadedReviews);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load kitchen operations.');
+      setError(getFriendlyError(err, lang));
+    }
+  }, [cafeId, triggerNewOrderAlert, lang]);
+
+  // Lightweight fallback poll for incoming orders (1 request every 15s; Socket.IO pushes live updates)
+  const pollOrdersOnly = useCallback(async () => {
+    if (!cafeId) return;
+    try {
+      const loadedOrders = await orderApi.listCafeOrders(cafeId);
+      if (knownOrderIdsRef.current === null) {
+        knownOrderIdsRef.current = new Set(loadedOrders.map((o) => o.id));
+      } else {
+        const freshlyPlaced = loadedOrders.filter(
+          (o) =>
+            !knownOrderIdsRef.current.has(o.id) &&
+            (o.status === 'PLACED' || o.status === 'ACCEPTED')
+        );
+        for (const o of loadedOrders) {
+          knownOrderIdsRef.current.add(o.id);
+        }
+        if (freshlyPlaced.length > 0) {
+          triggerNewOrderAlert(freshlyPlaced);
+        }
+      }
+      setOrders(loadedOrders);
+    } catch {
+      // Non-fatal background poll
     }
   }, [cafeId, triggerNewOrderAlert]);
 
@@ -222,22 +248,22 @@ function CafeDashboardPage({ section = 'rail' }) {
   useEffect(() => {
     if (!socket || !cafeId) return undefined;
     function handleOrderStatus() {
-      loadDashboardData();
+      pollOrdersOnly();
     }
     socket.on('order:status', handleOrderStatus);
     return () => {
       socket.off('order:status', handleOrderStatus);
     };
-  }, [socket, cafeId, loadDashboardData]);
+  }, [socket, cafeId, pollOrdersOnly]);
 
-  // Poll incoming orders every 5s while on the Order Rail tab
+  // Poll incoming orders every 15s while on the Order Rail tab (single lightweight call)
   useEffect(() => {
-    if (!cafeId || tab !== 'rail') return;
+    if (!cafeId || tab !== 'rail') return undefined;
     const timer = setInterval(() => {
-      loadDashboardData();
-    }, 5000);
+      pollOrdersOnly();
+    }, 15000);
     return () => clearInterval(timer);
-  }, [cafeId, tab, loadDashboardData]);
+  }, [cafeId, tab, pollOrdersOnly]);
 
   if (loading) return <p className="container storefront">Loading your kitchen…</p>;
   if (!hasCafe) return <Navigate to="/cafe/create" replace />;
@@ -245,13 +271,17 @@ function CafeDashboardPage({ section = 'rail' }) {
   async function handleOrderTransition(orderId, nextStatus) {
     setBusyId(orderId);
     setError('');
+    setNotice('');
     try {
       const updated = await orderApi.updateCafeOrderStatus(cafeId, orderId, nextStatus);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      const freshAnalytics = await orderApi.getCafeAnalytics(cafeId);
-      setAnalytics(freshAnalytics);
+      setNotice(`Order #${updated.orderNumber} updated to ${updated.status}.`);
+      orderApi
+        .getCafeAnalytics(cafeId)
+        .then((freshAnalytics) => setAnalytics(freshAnalytics))
+        .catch(() => {});
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update order status.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setBusyId(null);
     }
@@ -664,73 +694,103 @@ function CafeDashboardPage({ section = 'rail' }) {
             </div>
           )}
 
-          {/* Owner Header */}
-          <header className="owner-header">
-            <div>
-              <p className="cafe-card__meta">
-                Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
-                {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
-                {reviewSummary?.avgRating
-                  ? ` · ★ ${reviewSummary.avgRating} (${reviewSummary.reviewCount} reviews) · ★ ${
-                      reviewSummary.avgServingRating ?? reviewSummary.avgRating
-                    } serving`
-                  : ''}
-              </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h1>{cafe.name}</h1>
-                {reviewSummary?.isBestChefOfMonth && (
-                  <span className="best-chef-pill">
-                    <span aria-hidden="true">★</span> Best Chef of the Month
-                  </span>
-                )}
+          {/* Home Dashboard Header & Setup Checklist — shown ONLY on the main Orders (Home) tab */}
+          {tab === 'rail' ? (
+            <>
+              <header className="owner-header">
+                <div>
+                  <p className="cafe-card__meta">
+                    Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
+                    {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
+                    {reviewSummary?.avgRating
+                      ? ` · ★ ${reviewSummary.avgRating} (${reviewSummary.reviewCount} reviews) · ★ ${
+                          reviewSummary.avgServingRating ?? reviewSummary.avgRating
+                        } serving`
+                      : ''}
+                  </p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <h1>{cafe.name}</h1>
+                    {reviewSummary?.isBestChefOfMonth && (
+                      <span className="best-chef-pill">
+                        <span aria-hidden="true">★</span> Best Chef of the Month
+                      </span>
+                    )}
+                  </div>
+                  <p className="cafe-card__meta">
+                    Public link:{' '}
+                    <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
+                      /cafe/{cafe.slug}
+                    </Link>{' '}
+                    ·{' '}
+                    <Link to="/feedback" className="text-link">
+                      App feedback &amp; requests
+                    </Link>
+                  </p>
+                </div>
+
+                <div className="owner-header__actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => navigateTab('menu')}
+                  >
+                    Edit daily menu ({foods.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={() => navigateTab('reviews')}
+                  >
+                    Share &amp; QR
+                  </button>
+                  <Link to="/cafe/menu" className="button--secondary">
+                    Categories &amp; full menu
+                  </Link>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={handleTogglePauseOrders}
+                    disabled={togglingPause}
+                  >
+                    {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
+                  </button>
+                </div>
+              </header>
+
+              <OnboardingChecklist
+                cafe={cafe}
+                foods={foods}
+                onNavigateTab={navigateTab}
+                onReopenKitchen={handleTogglePauseOrders}
+              />
+            </>
+          ) : (
+            <header className="owner-tab-header">
+              <div>
+                <p className="cafe-card__meta" style={{ margin: 0 }}>
+                  {cafe.name}
+                </p>
+                <h1 style={{ margin: '2px 0 0' }}>
+                  {tab === 'menu'
+                    ? t('ownerMenu')
+                    : tab === 'studio'
+                      ? t('ownerStudio')
+                      : tab === 'analytics'
+                        ? t('ownerAnalytics')
+                        : tab === 'reviews'
+                          ? t('ownerReviews')
+                          : tab === 'subscription'
+                            ? t('ownerPlan')
+                            : t('ownerSettings')}
+                </h1>
               </div>
-              <p className="cafe-card__meta">
-                Public link:{' '}
-                <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
-                  /cafe/{cafe.slug}
-                </Link>{' '}
-                ·{' '}
-                <Link to="/feedback" className="text-link">
-                  App feedback &amp; requests
+              {tab === 'menu' && (
+                <Link to="/cafe/menu" className="button--secondary">
+                  Categories &amp; full menu
                 </Link>
-              </p>
-            </div>
-
-            <div className="owner-header__actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => navigateTab('menu')}
-              >
-                Edit daily menu ({foods.length})
-              </button>
-              <button
-                type="button"
-                className="button--secondary"
-                onClick={() => navigateTab('reviews')}
-              >
-                Share &amp; QR
-              </button>
-              <Link to="/cafe/menu" className="button--secondary">
-                Categories &amp; full menu
-              </Link>
-              <button
-                type="button"
-                className="button--secondary"
-                onClick={() => setActiveState(cafe.id, !cafe.isActive)}
-              >
-                {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
-              </button>
-            </div>
-          </header>
-
-          {/* Onboarding Checklist with SVG Progress Ring (visible on every section until complete) */}
-          <OnboardingChecklist
-            cafe={cafe}
-            foods={foods}
-            onNavigateTab={navigateTab}
-            onReopenKitchen={handleTogglePauseOrders}
-          />
+              )}
+            </header>
+          )}
 
       {error && (
         <p role="alert" className="form-error">
@@ -738,55 +798,6 @@ function CafeDashboardPage({ section = 'rail' }) {
         </p>
       )}
       {notice && <p className="form-notice">{notice}</p>}
-
-      {/* Quick Popup Notice Strip visible on Order Rail too */}
-      {tab === 'rail' && (
-        <section className="panel-card popup-editor-inline" style={{ marginBottom: '1rem' }}>
-          <div className="section-header">
-            <div>
-              <h2 style={{ margin: 0 }}>Customer popup note</h2>
-              <p className="cafe-card__meta">
-                Appears automatically in a popup when customers open your kitchen or menu (great
-                for &ldquo;only 5 biryani plates left — hurry up!&rdquo;).
-              </p>
-            </div>
-            {cafe.popupNote && (
-              <button
-                type="button"
-                className="button--secondary btn-compact"
-                disabled={savingPopup}
-                onClick={handleClearPopupNote}
-              >
-                Clear note
-              </button>
-            )}
-          </div>
-          <form onSubmit={handleSavePopupNote} className="popup-editor__form">
-            <input
-              aria-label="Customer popup notice"
-              maxLength={500}
-              placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
-              value={popupDraft}
-              onChange={(e) => setPopupDraft(e.target.value)}
-            />
-            <button type="submit" disabled={savingPopup} className="btn-forest">
-              {savingPopup ? 'Saving…' : 'Publish popup note'}
-            </button>
-          </form>
-          <div className="popup-editor__templates">
-            {QUICK_POPUP_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl}
-                type="button"
-                className="button--secondary btn-compact"
-                onClick={() => setPopupDraft(tpl)}
-              >
-                {tpl}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* TAB 1: DRAG-AND-DROP ORDER BOARD, PREP LIST & QUICK KITCHEN TOOLS */}
       {tab === 'rail' && (
