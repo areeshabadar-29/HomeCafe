@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/format';
 import { formatCustomizationSummary, getLocalDateKey } from '../../utils/storefront';
+import {
+  formatPaymentMethod,
+  formatPaymentStatus,
+  getPaymentStatusTone,
+} from '../../utils/savedDetails';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function formatClock(iso) {
@@ -52,6 +57,7 @@ function OwnerOrderBoard({
   planName,
   busyId,
   onTransitionOrder,
+  onConfirmPayment,
   onAssignDriver,
   onRespondProposedFee,
   onOpenChat,
@@ -188,7 +194,34 @@ function OwnerOrderBoard({
           )}
           {o.notes && <p className="rail-card__note">Note: {o.notes}</p>}
 
-          <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+          <div className="rail-card__payment-row">
+            <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+            <span
+              className={`payment-status-pill payment-status-pill--${getPaymentStatusTone(
+                o.paymentStatus
+              )}`}
+            >
+              {formatPaymentMethod(o.paymentMethod)} ·{' '}
+              {formatPaymentStatus(o.paymentStatus, o.paymentMethod)}
+            </span>
+          </div>
+
+          {onConfirmPayment &&
+            o.paymentMethod === 'CASH_ON_DELIVERY' &&
+            String(o.paymentStatus || 'PENDING').toUpperCase() !== 'PAID' &&
+            o.status !== 'CANCELLED' &&
+            o.status !== 'REJECTED' && (
+              <div style={{ marginBottom: '6px' }}>
+                <button
+                  type="button"
+                  className="rail-btn-secondary"
+                  disabled={busyId === o.id}
+                  onClick={() => onConfirmPayment(o.id)}
+                >
+                  {busyId === o.id ? 'Updating…' : 'Mark cash paid'}
+                </button>
+              </div>
+            )}
 
           {onOpenChat && (
             <div style={{ marginBottom: '6px' }}>
