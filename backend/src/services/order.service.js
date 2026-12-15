@@ -15,7 +15,7 @@ const { emitOrderStatus } = require('../config/socket');
 const { PAYMENT_STATUS } = require('../constants/payment');
 const { getPaymentProviderForMethod, getPaymentProviderByName } = require('../payments');
 
-const { parseCustomizationConfig } = require('./food.service');
+const { parseCustomizationConfig, computeFoodPricing } = require('./food.service');
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -387,7 +387,8 @@ async function createOrder(
     for (const item of items) {
       const food = foodById.get(item.foodId);
       const { extrasTotal, serialized } = resolveItemCustomizations(food, item.customizations);
-      const unitPrice = round2(Number(food.price) + extrasTotal);
+      const { effectivePrice } = computeFoodPricing(food);
+      const unitPrice = round2(Number(effectivePrice ?? food.price) + extrasTotal);
       const lineTotal = round2(unitPrice * item.quantity);
       subtotal += lineTotal;
 
