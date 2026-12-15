@@ -373,11 +373,12 @@ function CafeDashboardPage({ section = 'rail' }) {
   }
 
   async function handleCreateFood(fields) {
-    await menuApi.createFood(cafeId, fields);
+    const created = await menuApi.createFood(cafeId, fields);
     setAddingFood(false);
     const freshFoods = await menuApi.listOwnerFoods(cafeId);
     setFoods(freshFoods);
-    setNotice('New dish added to today’s menu.');
+    setNotice(`"${created?.name || fields.name}" added to today’s menu.`);
+    return created;
   }
 
   async function handleUpdateFood(fields) {
@@ -814,11 +815,17 @@ function CafeDashboardPage({ section = 'rail' }) {
               const updated = await menuApi.setFoodAvailableToday(cafeId, foodId, false);
               setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
             }}
+            onUndoMarkSoldOut={async (foodId) => {
+              const restored = await menuApi.setFoodAvailableToday(cafeId, foodId, true);
+              setFoods((prev) => prev.map((f) => (f.id === restored.id ? restored : f)));
+            }}
             onExecuteMarkOrderReady={async (orderId) => {
               await handleOrderTransition(orderId, 'READY');
             }}
-            onExecuteAddDish={async (fields) => {
-              await handleCreateFood(fields);
+            onExecuteAddDish={async (fields) => handleCreateFood(fields)}
+            onUndoAddDish={async (foodId) => {
+              await menuApi.deleteFood(cafeId, foodId);
+              setFoods((prev) => prev.filter((f) => f.id !== foodId));
             }}
             onExecuteUpdatePrice={async (foodId, nextPrice) => {
               const updated = await menuApi.updateFood(cafeId, foodId, { price: String(nextPrice) });
