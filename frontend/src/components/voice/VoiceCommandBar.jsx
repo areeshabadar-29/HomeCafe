@@ -1,26 +1,110 @@
 import { useState } from 'react';
 import aiApi from '../../api/ai.api';
+import { useUndoSnackbar } from '../../context/UndoSnackbarContext.jsx';
 import VoiceMicButton from './VoiceMicButton.jsx';
 
+function speakConfirmation(text) {
+  try {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.02;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // Non-fatal if speech synthesis is unavailable
+  }
+}
+
 /**
- * Hands-free voice command bar for busy home cooks.
- * Supports natural English, Roman Urdu, and Urdu commands and ALWAYS
- * requires an explicit confirmation tap before executing.
+ * Kitchen voice command bar for busy home cooks.
+ * - Normal mode: asks for a quick Confirm tap before executing.
+ * - Hands-Free mode: stays listening continuously and automatically runs
+ *   complete commands (e.g. adding a dish with price) with spoken feedback + Undo.
  */
 function VoiceCommandBar({
   onExecuteMarkSoldOut,
+  onUndoMarkSoldOut,
   onExecuteMarkOrderReady,
   onExecuteAddDish,
+  onUndoAddDish,
   onExecuteUpdatePrice,
   onExecuteRepeatMenu,
   onExecuteSetKitchenActive,
 }) {
+  const { showUndo } = useUndoSnackbar();
+  const [handsFree, setHandsFree] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [pending, setPending] = useState(null); // { command, transcript }
   const [confirmPrice, setConfirmPrice] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  async function runCommand(cmd, priceOverride, isAutoHandsFree = false) {
+    setExecuting(true);
+    setError('');
+    try {
+      let doneMsg = '';
+
+      if (cmd.action === 'MARK_DISH_SOLD_OUT' && onExecuteMarkSoldOut) {
+        await onExecuteMarkSoldOut(cmd.foodId, cmd.dishName);
+        doneMsg = `Marked "${cmd.dishName}" as sold out.`;
+        if (onUndoMarkSoldOut) {
+          showUndo({
+            message: doneMsg,
+            onUndo: () => onUndoMarkSoldOut(cmd.foodId),
+          });
+        }
+      } else if (cmd.action === 'MARK_ORDER_READY' && onExecuteMarkOrderReady) {
+        await onExecuteMarkOrderReady(cmd.orderId, cmd.orderNumber);
+        doneMsg = `Order #${cmd.orderNumber} marked ready.`;
+      } else if (cmd.action === 'ADD_NEW_DISH' && onExecuteAddDish) {
+        const finalPrice = Number(priceOverride ?? cmd.dish?.price);
+        const createdFood = await onExecuteAddDish({
+          name: cmd.dish.name,
+          price: String(finalPrice),
+          availableQuantity: String(cmd.dish.availableQuantity ?? 10),
+          categoryId: cmd.dish.categoryId || '',
+          isEnabled: true,
+        });
+        doneMsg = `Added "${cmd.dish.name}" for PKR ${finalPrice} (${cmd.dish.availableQuantity ?? 10} plates) to your menu.`;
+        if (createdFood?.id && onUndoAddDish) {
+          showUndo({
+            message: doneMsg,
+            onUndo: () => onUndoAddDish(createdFood.id),
+          });
+        }
+      } else if (cmd.action === 'UPDATE_DISH_PRICE' && onExecuteUpdatePrice) {
+        await onExecuteUpdatePrice(cmd.foodId, cmd.price, cmd.dishName);
+        doneMsg = `Updated "${cmd.dishName}" price to PKR ${cmd.price}.`;
+      } else if (cmd.action === 'REPEAT_YESTERDAY_MENU' && onExecuteRepeatMenu) {
+        await onExecuteRepeatMenu();
+        doneMsg = 'Previous menu restored for today.';
+      } else if (cmd.action === 'SET_KITCHEN_ACTIVE' && onExecuteSetKitchenActive) {
+        await onExecuteSetKitchenActive(cmd.isActive);
+        doneMsg = cmd.isActive
+          ? 'Kitchen reopened for new orders.'
+          : 'Kitchen orders paused.';
+        showUndo({
+          message: doneMsg,
+          onUndo: () => onExecuteSetKitchenActive(!cmd.isActive),
+        });
+      }
+
+      if (doneMsg) {
+        setNotice(doneMsg);
+        if (isAutoHandsFree) {
+          speakConfirmation(doneMsg);
+        }
+      }
+      setPending(null);
+      setConfirmPrice('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not run that action.');
+    } finally {
+      setExecuting(false);
+    }
+  }
 
   async function handleTranscript({ transcript, language }) {
     setParsing(true);
@@ -30,11 +114,24 @@ function VoiceCommandBar({
     setConfirmPrice('');
     try {
       const result = await aiApi.parseCommand({ transcript, language });
-      setPending({ command: result.command, transcript });
-      if (result.command?.action === 'ADD_NEW_DISH') {
-        setConfirmPrice(
-          result.command.dish?.price != null ? String(result.command.dish.price) : ''
-        );
+      const cmd = result.command;
+
+      // In Hands-Free mode, auto-execute immediately when all required info is present
+      const needsPriceInput =
+        cmd?.action === 'ADD_NEW_DISH' && !(Number(cmd.dish?.price) > 0);
+
+      if (handsFree && !needsPriceInput) {
+        setParsing(false);
+        await runCommand(cmd, cmd.dish?.price, true);
+        return;
+      }
+
+      setPending({ command: cmd, transcript });
+      if (cmd?.action === 'ADD_NEW_DISH') {
+        setConfirmPrice(cmd.dish?.price != null ? String(cmd.dish.price) : '');
+        if (handsFree && needsPriceInput) {
+          speakConfirmation(`Heard ${cmd.dish.name}. Please enter the price.`);
+        }
       }
     } catch (err) {
       setError(
@@ -56,49 +153,11 @@ function VoiceCommandBar({
         setError('Please enter a valid price in PKR before adding this dish.');
         return;
       }
+      await runCommand(cmd, numericPrice, handsFree);
+      return;
     }
 
-    setExecuting(true);
-    setError('');
-    try {
-      if (cmd.action === 'MARK_DISH_SOLD_OUT' && onExecuteMarkSoldOut) {
-        await onExecuteMarkSoldOut(cmd.foodId, cmd.dishName);
-        setNotice(`Done: "${cmd.dishName}" marked sold out.`);
-      } else if (cmd.action === 'MARK_ORDER_READY' && onExecuteMarkOrderReady) {
-        await onExecuteMarkOrderReady(cmd.orderId, cmd.orderNumber);
-        setNotice(`Done: Order #${cmd.orderNumber} marked READY.`);
-      } else if (cmd.action === 'ADD_NEW_DISH' && onExecuteAddDish) {
-        await onExecuteAddDish({
-          name: cmd.dish.name,
-          price: String(Number(confirmPrice)),
-          availableQuantity: String(cmd.dish.availableQuantity ?? 10),
-          categoryId: cmd.dish.categoryId || '',
-          isEnabled: true,
-        });
-        setNotice(
-          `Done: Added "${cmd.dish.name}" (PKR ${Number(confirmPrice)}, ${cmd.dish.availableQuantity ?? 10} plates) to your menu.`
-        );
-      } else if (cmd.action === 'UPDATE_DISH_PRICE' && onExecuteUpdatePrice) {
-        await onExecuteUpdatePrice(cmd.foodId, cmd.price, cmd.dishName);
-        setNotice(`Done: Updated "${cmd.dishName}" price to PKR ${cmd.price}.`);
-      } else if (cmd.action === 'REPEAT_YESTERDAY_MENU' && onExecuteRepeatMenu) {
-        await onExecuteRepeatMenu();
-        setNotice('Done: Previous menu restored for today.');
-      } else if (cmd.action === 'SET_KITCHEN_ACTIVE' && onExecuteSetKitchenActive) {
-        await onExecuteSetKitchenActive(cmd.isActive);
-        setNotice(
-          cmd.isActive
-            ? 'Done: Kitchen reopened for new orders.'
-            : 'Done: Kitchen orders paused (Vacation mode).'
-        );
-      }
-      setPending(null);
-      setConfirmPrice('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not run that action.');
-    } finally {
-      setExecuting(false);
-    }
+    await runCommand(cmd, undefined, handsFree);
   }
 
   return (
@@ -107,18 +166,41 @@ function VoiceCommandBar({
         <div>
           <h2 style={{ margin: 0 }}>Quick voice commands (English &amp; Urdu)</h2>
           <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
-            Try: &ldquo;Add Chicken Biryani 450 Rs 5 plates&rdquo; · &ldquo;Previous menu ko add
-            krdo&rdquo; · &ldquo;Biryani ki price 500 Rs krdo&rdquo; · &ldquo;Biryani khatam ho
-            gayi&rdquo; · &ldquo;Order 101 ready&rdquo;. Nothing changes until you tap Confirm.
+            {handsFree
+              ? 'Hands-Free is ON — just say "Add Chicken Biryani 450 Rs 5 plates" and it adds straight to your menu (with Undo).'
+              : 'Try: "Add Chicken Biryani 450 Rs 5 plates" · "Previous menu ko add krdo" · "Biryani ki price 500 Rs krdo" · "Order 101 ready".'}
           </p>
         </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={handsFree}
+          className={`kitchen-switch ${handsFree ? 'kitchen-switch--handsfree' : ''}`}
+          onClick={() => {
+            const next = !handsFree;
+            setHandsFree(next);
+            setError('');
+            if (next) {
+              setNotice('Hands-Free Voice Mode is ON. Speak anytime — dishes add automatically.');
+            } else {
+              setNotice('Hands-Free Voice Mode turned OFF.');
+            }
+          }}
+        >
+          <span className="kitchen-switch__track" aria-hidden="true">
+            <span className="kitchen-switch__thumb" />
+          </span>
+          <span>{handsFree ? 'Hands-Free: ON' : 'Hands-Free: OFF'}</span>
+        </button>
       </div>
 
       <VoiceMicButton
-        buttonLabel="Speak command"
+        buttonLabel={handsFree ? 'Hands-Free Active' : 'Speak command'}
         placeholder='e.g. "Add Chicken Biryani 450 Rs 5 plates" or "Previous menu ko add krdo"'
-        submitLabel="Check command"
-        busy={parsing}
+        submitLabel={handsFree ? 'Run now' : 'Check command'}
+        busy={parsing || executing}
+        handsFree={handsFree}
         onTranscript={handleTranscript}
       />
 
