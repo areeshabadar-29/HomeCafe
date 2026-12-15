@@ -56,6 +56,7 @@ model User {
   notifications       Notification[]
   appFeedbacks        AppFeedback[]
   sentMessages        Message[]            @relation("SentMessages")
+  tiffinPasses        TiffinPass[]         @relation("CustomerTiffinPasses")
 
   @@map("users")
 }
@@ -154,6 +155,7 @@ model Cafe {
   payments        SubscriptionPayment[]
   promotions      Promotion[]
   driverApprovals DriverCafeApproval[]
+  tiffinPasses    TiffinPass[]
 
   @@map("cafes")
 }
@@ -424,4 +426,29 @@ model AppFeedback {
   user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("app_feedback")
+}
+
+model TiffinPass {
+  id               String   @id @default(uuid())
+  customerId       String
+  cafeId           String
+  planType         String   // WEEKLY_5 | MONTHLY_20
+  mealSlot         String   @default("LUNCH") // LUNCH | DINNER
+  totalMeals       Int
+  remainingMeals   Int
+  pricePaid        Decimal  @db.Decimal(10, 2)
+  discountPercent  Int      @default(10)
+  skippedDates     String?  @db.NVarChar(2000) // JSON array of YYYY-MM-DD
+  status           String   @default("ACTIVE") // ACTIVE | PAUSED | COMPLETED | CANCELLED
+  nextDeliveryDate String?  @db.NVarChar(16)
+  notes            String?  @db.NVarChar(500)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  customer User @relation("CustomerTiffinPasses", fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe     Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customerId, status])
+  @@index([cafeId, status])
+  @@map("tiffin_passes")
 }
