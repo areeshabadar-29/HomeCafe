@@ -23,6 +23,14 @@ import {
   computeCutoffStatus,
 } from '../utils/storefront';
 
+const OCCASION_TAGS = [
+  'Everyday',
+  'Hostel Group',
+  'Office Lunch',
+  'Family Dinner',
+  'Birthday / Party',
+];
+
 function CartPage() {
   const cart = useCart();
   const { user, isAuthenticated, updatePreferences } = useAuth();
@@ -50,6 +58,7 @@ function CartPage() {
   );
   const [savePaymentDefault, setSavePaymentDefault] = useState(false);
   const [promoCode, setPromoCode] = useState('');
+  const [occasionTag, setOccasionTag] = useState('Everyday');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [placing, setPlacing] = useState(false);
@@ -138,6 +147,13 @@ function CartPage() {
 
       const usingSaved = fulfillmentType === 'DELIVERY' && !useCustomAddress && Boolean(selectedAddressId);
 
+      const combinedNotes = [
+        occasionTag && occasionTag !== 'Everyday' ? `[Occasion: ${occasionTag}]` : '',
+        notes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' ');
+
       const order = await orderApi.createOrder({
         cafeId: cart.cafeId,
         items: cart.items.map((item) => ({
@@ -153,7 +169,7 @@ function CartPage() {
         deliverySlot: deliverySlot || undefined,
         scheduledDate: activeDate,
         promoCode: promoCode.trim() || undefined,
-        notes: notes || undefined,
+        notes: combinedNotes || undefined,
       });
       cart.clearCart();
       navigate(`/orders/${order.id}`, { replace: true });
@@ -370,6 +386,28 @@ function CartPage() {
               pre-order.
             </p>
           )}
+        </div>
+
+        {/* Optional Occasion / Event Pre-Order tag */}
+        <div className="checkout-block">
+          <span className="checkout-block__label">Occasion (optional)</span>
+          <div className="browse-pill-bar" style={{ margin: 0 }} role="group" aria-label="Order occasion">
+            {OCCASION_TAGS.map((tag) => {
+              const active = occasionTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setOccasionTag(tag)}
+                  className={`filter-pill ${active ? 'filter-pill--active' : ''}`}
+                >
+                  {active ? '✓ ' : ''}
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Pickup / Delivery toggle */}
