@@ -254,14 +254,21 @@ function Navbar() {
             <Link to="/login" className="topbar__cta">
               {t('navSignIn')}
             </Link>
-          ) : !hasCafe && !isSuperAdmin && !isDriver ? (
-            <Link to="/cafe/create" className="topbar__cta">
-              {t('navOpenKitchen')}
-            </Link>
           ) : (
-            <button type="button" onClick={handleLogout} className="topbar__cta topbar__cta--ghost">
-              {t('navLogOut')}
-            </button>
+            <>
+              {!hasCafe && !isSuperAdmin && !isDriver && (
+                <Link to="/cafe/create" className="topbar__cta">
+                  {t('navOpenKitchen')}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="topbar__cta topbar__cta--ghost"
+              >
+                {t('navLogOut')}
+              </button>
+            </>
           )}
         </div>
       </div>
