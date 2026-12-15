@@ -2,11 +2,20 @@ const { z } = require('zod');
 const { PAYMENT_METHOD_LIST } = require('../constants/savedDetails');
 const { VEHICLE_TYPE_LIST } = require('../constants/driver');
 
+const EMAIL_ERROR = 'Please enter a valid email address (e.g. name@example.com)';
+
+const strictEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email(EMAIL_ERROR)
+  .regex(/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i, EMAIL_ERROR);
+
 const registerSchema = z.object({
   body: z
     .object({
       name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-      email: z.string().trim().toLowerCase().email('Invalid email address'),
+      email: strictEmailSchema,
       password: z
         .string()
         .min(8, 'Password must be at least 8 characters')
@@ -35,15 +44,31 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   body: z.object({
-    email: z.string().trim().toLowerCase().email('Invalid email address'),
+    email: strictEmailSchema,
     password: z.string().min(1, 'Password is required'),
+  }),
+});
+
+const forgotPasswordSchema = z.object({
+  body: z.object({
+    email: strictEmailSchema,
+  }),
+});
+
+const resetPasswordSchema = z.object({
+  body: z.object({
+    token: z.string().trim().min(16, 'Reset link or code is invalid or incomplete').max(256),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters')
+      .max(72, 'Password is too long'),
   }),
 });
 
 const claimSuperAdminSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-    email: z.string().trim().toLowerCase().email('Invalid email address'),
+    email: strictEmailSchema,
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
@@ -66,6 +91,8 @@ const updatePreferencesSchema = z.object({
 module.exports = {
   registerSchema,
   loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
   claimSuperAdminSchema,
   updatePreferencesSchema,
 };
