@@ -76,6 +76,7 @@ function CafeDashboardPage({ section = 'rail' }) {
 
   const [popupDraft, setPopupDraft] = useState('');
   const [savingPopup, setSavingPopup] = useState(false);
+  const [showPopupCard, setShowPopupCard] = useState(true);
 
   const [addingFood, setAddingFood] = useState(false);
   const [editingFood, setEditingFood] = useState(null);
@@ -786,9 +787,20 @@ function CafeDashboardPage({ section = 'rail' }) {
                 </h1>
               </div>
               {tab === 'menu' && (
-                <Link to="/cafe/menu" className="button--secondary">
-                  Categories &amp; full menu
-                </Link>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {!showPopupCard && (
+                    <button
+                      type="button"
+                      className="button--secondary btn-compact"
+                      onClick={() => setShowPopupCard(true)}
+                    >
+                      + Popup note
+                    </button>
+                  )}
+                  <Link to="/cafe/menu" className="button--secondary btn-compact">
+                    Categories &amp; full menu
+                  </Link>
+                </div>
               )}
             </header>
           )}
@@ -1138,54 +1150,67 @@ function CafeDashboardPage({ section = 'rail' }) {
 
       {/* TAB 1B: DAILY MENU ROTATION & POPUP NOTICE */}
       {tab === 'menu' && (
-        <section className="dashboard-section">
-          <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
-            <div className="section-header">
-              <div>
-                <h2 style={{ margin: 0 }}>Customer popup note</h2>
-                <p className="cafe-card__meta">
-                  Show an instant popup message whenever customers open your kitchen or menu.
-                </p>
+        <section className="dashboard-section dashboard-section--compact">
+          {showPopupCard && (
+            <div className="panel-card panel-card--compact">
+              <div className="section-header" style={{ marginBottom: '6px' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Customer popup note</h2>
+                  <p className="cafe-card__meta" style={{ margin: '2px 0 0', fontSize: '0.84rem' }}>
+                    Shown when customers open your kitchen.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {cafe.popupNote && (
+                    <button
+                      type="button"
+                      className="button--secondary btn-compact popup-compact-btn"
+                      disabled={savingPopup}
+                      onClick={handleClearPopupNote}
+                    >
+                      Clear note
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="notif-dropdown__close"
+                    aria-label="Hide popup note box"
+                    title="Hide popup note box"
+                    onClick={() => setShowPopupCard(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-              {cafe.popupNote && (
-                <button
-                  type="button"
-                  className="button--secondary btn-compact"
-                  disabled={savingPopup}
-                  onClick={handleClearPopupNote}
-                >
-                  Clear note
+              <form onSubmit={handleSavePopupNote} className="popup-editor__form popup-editor__form--compact">
+                <input
+                  type="text"
+                  aria-label="Popup note for customers"
+                  maxLength={500}
+                  placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
+                  value={popupDraft}
+                  onChange={(e) => setPopupDraft(e.target.value)}
+                />
+                <button type="submit" disabled={savingPopup} className="btn-forest popup-compact-btn">
+                  {savingPopup ? 'Saving…' : 'Save note'}
                 </button>
-              )}
+              </form>
+              <div className="popup-editor__templates popup-editor__templates--compact">
+                {QUICK_POPUP_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl}
+                    type="button"
+                    className="popup-template-chip"
+                    onClick={() => setPopupDraft(tpl)}
+                  >
+                    {tpl}
+                  </button>
+                ))}
+              </div>
             </div>
-            <form onSubmit={handleSavePopupNote} className="popup-editor__form">
-              <textarea
-                aria-label="Popup note for customers"
-                rows={2}
-                maxLength={500}
-                placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
-                value={popupDraft}
-                onChange={(e) => setPopupDraft(e.target.value)}
-              />
-              <button type="submit" disabled={savingPopup} className="btn-forest">
-                {savingPopup ? 'Saving…' : 'Save popup note'}
-              </button>
-            </form>
-            <div className="popup-editor__templates">
-              {QUICK_POPUP_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl}
-                  type="button"
-                  className="button--secondary btn-compact"
-                  onClick={() => setPopupDraft(tpl)}
-                >
-                  {tpl}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
-          <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
+          <div className="panel-card panel-card--compact">
             <VoiceDishAssistant
               categories={categories}
               cafeDefaults={{
