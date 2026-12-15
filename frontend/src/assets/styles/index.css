@@ -6277,6 +6277,20 @@ html[data-lang='ur'] .tabular-nums {
   }
 }
 
+.kitchen-switch--handsfree {
+  background: var(--color-forest);
+  border-color: var(--color-forest);
+  color: #fffbf5;
+}
+
+.kitchen-switch--handsfree .kitchen-switch__track {
+  background: #22c55e;
+}
+
+.kitchen-switch--handsfree .kitchen-switch__thumb {
+  transform: translateX(16px);
+}
+
 
 
 
