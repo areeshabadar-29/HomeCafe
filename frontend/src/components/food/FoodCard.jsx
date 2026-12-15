@@ -6,6 +6,7 @@ function FoodCard({
   onEdit,
   onToggleEnabled,
   onToggleAvailableToday,
+  onSetSurplusDeal,
   onDuplicate,
   onQuantityChange,
   onDelete,
@@ -14,6 +15,8 @@ function FoodCard({
   const [savingQuantity, setSavingQuantity] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [surplusPickerOpen, setSurplusPickerOpen] = useState(false);
+  const [savingSurplus, setSavingSurplus] = useState(false);
 
   useEffect(() => {
     setQuantity(String(food.availableQuantity));
@@ -64,6 +67,17 @@ function FoodCard({
     }
   }
 
+  async function handleSurplusSelect(discountPercent) {
+    if (!onSetSurplusDeal) return;
+    setSavingSurplus(true);
+    try {
+      await onSetSurplusDeal(food, discountPercent, 3);
+      setSurplusPickerOpen(false);
+    } finally {
+      setSavingSurplus(false);
+    }
+  }
+
   return (
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
       {food.imageUrl ? (
@@ -82,8 +96,39 @@ function FoodCard({
       <div className="food-card__body">
         <header className="food-card__header">
           <h3>{food.name}</h3>
-          <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
+          <div className="food-card__price-group">
+            {food.isSurplusActive ? (
+              <>
+                <span className="food-card__price-strike tabular-nums">
+                  {formatCurrency(food.originalPrice ?? food.price)}
+                </span>
+                <strong className="tabular-nums food-card__price-surplus">
+                  {formatCurrency(food.effectivePrice)}
+                </strong>
+              </>
+            ) : (
+              <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
+            )}
+          </div>
         </header>
+
+        {food.isSurplusActive && (
+          <div className="surplus-active-strip">
+            <span className="surplus-pill">
+              −{food.surplusDiscountPercent}% Surplus deal (3h)
+            </span>
+            {onSetSurplusDeal && (
+              <button
+                type="button"
+                className="surplus-clear-link"
+                disabled={savingSurplus}
+                onClick={() => handleSurplusSelect(0)}
+              >
+                {savingSurplus ? 'Ending…' : 'End deal'}
+              </button>
+            )}
+          </div>
+        )}
 
         <p className="food-card__meta">
           {food.categoryName || 'Uncategorised'}
@@ -148,10 +193,47 @@ function FoodCard({
         </div>
         {savingQuantity && <small className="cafe-card__meta">Saving stock…</small>}
 
+        {surplusPickerOpen && onSetSurplusDeal && (
+          <div className="surplus-picker-bar" role="group" aria-label="Choose surplus discount">
+            <span className="cafe-card__meta" style={{ margin: 0 }}>
+              End-of-day discount (3 hrs):
+            </span>
+            {[30, 40, 50].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="browse-pill-chip"
+                disabled={savingSurplus}
+                onClick={() => handleSurplusSelect(pct)}
+              >
+                −{pct}%
+              </button>
+            ))}
+            <button
+              type="button"
+              className="surplus-clear-link"
+              disabled={savingSurplus}
+              onClick={() => setSurplusPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
         <div className="food-card__actions">
           <button type="button" onClick={() => onEdit(food)}>
             Edit
           </button>
+          {onSetSurplusDeal && !food.isSurplusActive && (
+            <button
+              type="button"
+              className="button--secondary"
+              disabled={savingSurplus}
+              onClick={() => setSurplusPickerOpen((v) => !v)}
+            >
+              Surplus deal
+            </button>
+          )}
           {onDuplicate && (
             <button
               type="button"
