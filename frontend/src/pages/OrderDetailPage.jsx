@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
@@ -10,6 +10,8 @@ import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
 import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import StarRating from '../components/common/StarRating.jsx';
+
+const LiveDeliveryMap = lazy(() => import('../components/order/LiveDeliveryMap.jsx'));
 import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatcher.jsx';
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
@@ -609,23 +611,40 @@ function OrderDetailPage() {
                 {(liveDriverLoc ||
                   (order.delivery.driver.lastLat != null &&
                     order.delivery.driver.lastLng != null)) && (
-                  <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
-                    Live location:{' '}
-                    <a
-                      href={`https://www.openstreetmap.org/?mlat=${
-                        liveDriverLoc?.lat ?? order.delivery.driver.lastLat
-                      }&mlon=${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}#map=16/${
-                        liveDriverLoc?.lat ?? order.delivery.driver.lastLat
-                      }/${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-link tabular-nums"
+                  <>
+                    <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
+                      Live location:{' '}
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${
+                          liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                        }&mlon=${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}#map=16/${
+                          liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                        }/${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-link tabular-nums"
+                      >
+                        {Number(liveDriverLoc?.lat ?? order.delivery.driver.lastLat).toFixed(4)},{' '}
+                        {Number(liveDriverLoc?.lng ?? order.delivery.driver.lastLng).toFixed(4)} (Open
+                        in OpenStreetMap)
+                      </a>
+                    </p>
+                    <Suspense
+                      fallback={
+                        <div className="lazy-scene-skeleton" style={{ height: 210, marginTop: 8 }}>
+                          Loading live delivery map…
+                        </div>
+                      }
                     >
-                      {Number(liveDriverLoc?.lat ?? order.delivery.driver.lastLat).toFixed(4)},{' '}
-                      {Number(liveDriverLoc?.lng ?? order.delivery.driver.lastLng).toFixed(4)} (View
-                      on map)
-                    </a>
-                  </p>
+                      <LiveDeliveryMap
+                        driverLat={liveDriverLoc?.lat ?? order.delivery.driver.lastLat}
+                        driverLng={liveDriverLoc?.lng ?? order.delivery.driver.lastLng}
+                        driverName={order.delivery.driver.name}
+                        deliveryLat={order.deliveryLat}
+                        deliveryLng={order.deliveryLng}
+                      />
+                    </Suspense>
+                  </>
                 )}
                 {order.delivery.feeStatus === 'PROPOSED' && order.delivery.proposedFee != null && (
                   <div className="driver-fee-proposal" style={{ marginTop: '8px' }}>
