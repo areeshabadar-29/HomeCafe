@@ -527,9 +527,11 @@ export function buildDecorationProp(item, index, { isSelected = false, maxAnisot
   built.group.position.set(item.x || 0, item.y || 0, item.z || 0);
   built.group.scale.setScalar(item.scale || 1);
   built.group.userData.decorationId = item.id;
+  built.group.userData.decorationType = item.type;
   built.group.traverse((child) => {
     if (child.isMesh) {
       child.userData.decorationId = item.id;
+      child.userData.decorationType = item.type;
     }
   });
 
