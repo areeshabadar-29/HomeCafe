@@ -37,6 +37,7 @@ function VoiceMicButton({
   placeholder = 'Or type here…',
   submitLabel,
   busy = false,
+  handsFree = false,
   onTranscript,
 }) {
   const { isUrdu, t } = useLanguage();
@@ -48,8 +49,18 @@ function VoiceMicButton({
   const [manualText, setManualText] = useState('');
   const [speechError, setSpeechError] = useState('');
   const recognitionRef = useRef(null);
+  const restartTimerRef = useRef(null);
   const latestHeardRef = useRef('');
   const submittedFinalRef = useRef(false);
+  const handsFreeRef = useRef(handsFree);
+  const busyRef = useRef(busy);
+  const languageRef = useRef(language);
+  const onTranscriptRef = useRef(onTranscript);
+
+  handsFreeRef.current = handsFree;
+  busyRef.current = busy;
+  languageRef.current = language;
+  onTranscriptRef.current = onTranscript;
 
   useEffect(() => {
     setLanguage(isUrdu ? 'ur-PK' : 'en-US');
@@ -57,6 +68,7 @@ function VoiceMicButton({
 
   useEffect(() => {
     return () => {
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
       try {
         recognitionRef.current?.abort();
       } catch {
@@ -79,7 +91,7 @@ function VoiceMicButton({
     submittedFinalRef.current = false;
     try {
       const recognition = new Ctor();
-      recognition.lang = language;
+      recognition.lang = languageRef.current;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -91,9 +103,19 @@ function VoiceMicButton({
           submittedFinalRef.current = true;
           const fallbackHeard = latestHeardRef.current.trim();
           setManualText(fallbackHeard);
-          onTranscript?.({ transcript: fallbackHeard, language });
+          onTranscriptRef.current?.({ transcript: fallbackHeard, language: languageRef.current });
         }
         setLiveTranscript('');
+
+        // Keep listening automatically while Hands-Free mode is turned ON
+        if (handsFreeRef.current && !busyRef.current) {
+          if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+          restartTimerRef.current = setTimeout(() => {
+            if (handsFreeRef.current && !busyRef.current && !recognitionRef.current) {
+              startListening();
+            }
+          }, 500);
+        }
       };
       recognition.onerror = (event) => {
         setListening(false);
@@ -103,15 +125,18 @@ function VoiceMicButton({
           setSpeechError(t('voiceErrDenied'));
           setShowFallback(true);
         } else if (event.error === 'no-speech') {
-          setSpeechError(t('voiceErrNoSpeech'));
-          setShowFallback(true);
+          // In Hands-Free mode, silence between commands is normal — quietly keep waiting
+          if (!handsFreeRef.current) {
+            setSpeechError(t('voiceErrNoSpeech'));
+            setShowFallback(true);
+          }
         } else if (event.error === 'audio-capture') {
           setSpeechError('No microphone detected on this device. Please type your command below.');
           setShowFallback(true);
         } else if (event.error === 'network') {
           setSpeechError('Browser voice service had a network error. Type your command below instead.');
           setShowFallback(true);
-        } else {
+        } else if (event.error !== 'aborted') {
           setSpeechError(t('voiceErrGeneral'));
           setShowFallback(true);
         }
@@ -131,7 +156,7 @@ function VoiceMicButton({
           setManualText(trimmed);
           if (hasFinal && !submittedFinalRef.current) {
             submittedFinalRef.current = true;
-            onTranscript?.({ transcript: trimmed, language });
+            onTranscriptRef.current?.({ transcript: trimmed, language: languageRef.current });
           }
         }
       };
@@ -146,6 +171,7 @@ function VoiceMicButton({
   }
 
   function stopListening() {
+    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -153,6 +179,25 @@ function VoiceMicButton({
     }
     setListening(false);
   }
+
+  // Auto-start/stop mic when Hands-Free mode or busy state toggles
+  useEffect(() => {
+    if (!isSupported) return undefined;
+    if (handsFree && !busy) {
+      if (!recognitionRef.current) {
+        const timer = setTimeout(() => {
+          if (handsFreeRef.current && !busyRef.current && !recognitionRef.current) {
+            startListening();
+          }
+        }, 350);
+        return () => clearTimeout(timer);
+      }
+    } else if (!handsFree && recognitionRef.current) {
+      stopListening();
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handsFree, busy, language, isSupported]);
 
   function handleManualSubmit(e) {
     e.preventDefault();
