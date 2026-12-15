@@ -94,6 +94,20 @@ const setAvailableTodaySchema = z.object({
   body: z.object({ available: booleanish }),
 });
 
+const setSurplusDealSchema = z.object({
+  params: z.object({ cafeId: cafeIdParam, foodId: foodIdParam }),
+  body: z
+    .object({
+      discountPercent: z.coerce
+        .number()
+        .int('Discount must be a whole number')
+        .refine((v) => v === 0 || (v >= 10 && v <= 70), {
+          message: 'Surplus discount must be 0 (to clear) or between 10% and 70%',
+        }),
+      durationHours: z.coerce.number().int().min(1).max(12).optional().default(3),
+    }),
+});
+
 // Public single-food lookup — not café-scoped.
 const publicFoodIdSchema = z.object({
   params: z.object({ foodId: foodIdParam }),
@@ -107,5 +121,6 @@ module.exports = {
   setEnabledSchema,
   setQuantitySchema,
   setAvailableTodaySchema,
+  setSurplusDealSchema,
   publicFoodIdSchema,
 };
