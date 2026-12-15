@@ -6353,6 +6353,130 @@ html[data-lang='ur'] .tabular-nums {
   background: var(--color-selected-bg);
 }
 
+/* --- Phase 7: Auth validation, Forgot/Reset Password, Driver vehicle editor & Lazy fallbacks --- */
+.auth-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auth-forgot-link {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.auth-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.input-invalid {
+  border-color: #c53030 !important;
+  box-shadow: 0 0 0 2px rgba(197, 48, 48, 0.14);
+}
+
+.field-inline-error {
+  margin: 4px 0 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #b91c1c;
+}
+
+[data-theme='dark'] .field-inline-error {
+  color: #fca5a5;
+}
+
+.auth-reset-notice {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-notice-border);
+  background: var(--color-notice-bg);
+}
+
+.auth-reset-notice__title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  color: var(--color-notice-text);
+}
+
+.auth-dev-reset-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-dev-reset-box__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.btn-primary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+}
+
+.btn-primary-link:hover {
+  filter: brightness(0.95);
+  color: #fff;
+}
+
+.driver-vehicle-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.driver-vehicle-form__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.driver-vehicle-form__fields label {
+  margin-top: 0;
+}
+
+.driver-vehicle-form__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.driver-vehicle-form__actions button {
+  margin-top: 0;
+}
+
+.lazy-scene-skeleton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
 
 
 
