@@ -184,8 +184,10 @@ model Food {
   preparationTimeMinutes Int?
   availableQuantity      Int      @default(0)
   dailyCapacity          Int?
-  customizationConfig    String?  @db.NVarChar(3000)
-  isEnabled              Boolean  @default(true)
+  surplusDiscountPercent Int?
+  surplusExpiresAt       DateTime?
+  customizationConfig    String?   @db.NVarChar(3000)
+  isEnabled              Boolean   @default(true)
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
