@@ -4,6 +4,7 @@ import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
 import driverApi from '../api/driver.api';
+import useAuth from '../hooks/useAuth';
 import useCart from '../hooks/useCart';
 import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
@@ -13,7 +14,11 @@ import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatche
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
-import { formatPaymentMethod, formatPaymentStatus } from '../utils/savedDetails';
+import {
+  formatPaymentMethod,
+  formatPaymentStatus,
+  getPaymentStatusTone,
+} from '../utils/savedDetails';
 
 const PICKUP_TRACKER_STEPS = [
   { key: 'PLACED', label: 'Order placed' },
@@ -191,6 +196,7 @@ function SimmeringPotSvg({ status }) {
 function OrderDetailPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { replaceCartWithReorder } = useCart();
   const { socket, unreadByOrder } = useSocket();
 
@@ -201,6 +207,7 @@ function OrderDetailPage() {
   const [error, setError] = useState('');
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [reorderNotice, setReorderNotice] = useState('');
   const [respondingFee, setRespondingFee] = useState(false);
@@ -320,6 +327,19 @@ function OrderDetailPage() {
       setError(err.response?.data?.message || 'Could not cancel this order.');
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function handleConfirmCashPaid() {
+    setConfirmingPayment(true);
+    setError('');
+    try {
+      const updated = await orderApi.confirmPaymentCollected(orderId);
+      setOrder((prev) => (prev ? { ...prev, ...updated } : updated));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not confirm payment collection.');
+    } finally {
+      setConfirmingPayment(false);
     }
   }
 
@@ -530,13 +550,46 @@ function OrderDetailPage() {
               Placed {formatDate(order.createdAt)} ·{' '}
               {order.fulfillmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'}
               {order.scheduledDate ? ` · For ${order.scheduledDate}` : ''}
-              {order.deliverySlot ? ` (${order.deliverySlot})` : ''} ·{' '}
-              {formatPaymentMethod(order.paymentMethod)} ·{' '}
-              <strong>{formatPaymentStatus(order.paymentStatus, order.paymentMethod)}</strong>
-              {order.paymentReference ? (
-                <span className="mono"> ({order.paymentReference})</span>
-              ) : null}
+              {order.deliverySlot ? ` (${order.deliverySlot})` : ''}
             </p>
+
+            <div className="payment-receipt-strip" role="region" aria-label="Payment details">
+              <div className="payment-receipt-strip__main">
+                <div className="payment-receipt-strip__top">
+                  <strong>{formatPaymentMethod(order.paymentMethod)}</strong>
+                  <span
+                    className={`payment-status-pill payment-status-pill--${getPaymentStatusTone(
+                      order.paymentStatus
+                    )}`}
+                  >
+                    {formatPaymentStatus(order.paymentStatus, order.paymentMethod)}
+                  </span>
+                </div>
+                <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
+                  {order.paymentProvider ? `Provider: ${order.paymentProvider}` : 'Standard checkout'}
+                  {order.paymentReference ? (
+                    <>
+                      {' '}· Ref: <span className="mono">{order.paymentReference}</span>
+                    </>
+                  ) : null}
+                  {order.paidAt ? ` · Paid ${formatDate(order.paidAt)}` : ''}
+                </p>
+              </div>
+              {order.paymentMethod === 'CASH_ON_DELIVERY' &&
+                String(order.paymentStatus || 'PENDING').toUpperCase() !== 'PAID' &&
+                order.status !== 'CANCELLED' &&
+                order.status !== 'REJECTED' &&
+                (user?.role === 'CAFE_OWNER' || user?.role === 'SUPER_ADMIN') && (
+                  <button
+                    type="button"
+                    className="btn-forest btn-compact"
+                    disabled={confirmingPayment}
+                    onClick={handleConfirmCashPaid}
+                  >
+                    {confirmingPayment ? 'Confirming…' : 'Mark cash collected'}
+                  </button>
+                )}
+            </div>
 
             {order.deliveryAddress && <p>Delivering to: {order.deliveryAddress}</p>}
             {order.deliveryNote && <p className="cafe-card__meta">Delivery note: {order.deliveryNote}</p>}
