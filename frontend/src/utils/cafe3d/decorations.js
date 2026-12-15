@@ -285,14 +285,16 @@ function buildBistroTable(item, index) {
   };
 }
 
-function buildStreetLamp() {
+function buildStreetLamp(item = {}, index = 0) {
   const group = new THREE.Group();
+  const lampHex = item.color || '#F59E0B';
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x202c27, roughness: 0.35, metalness: 0.82 });
   const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: new THREE.Color(0xfbbf24),
-    emissiveIntensity: 1.4,
+    color: lampHex,
+    emissive: new THREE.Color(lampHex),
+    emissiveIntensity: 0.85,
     roughness: 0.2,
+    toneMapped: false,
   });
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.35, 12), ironMat);
@@ -302,11 +304,30 @@ function buildStreetLamp() {
   pole.castShadow = true;
   const lanternHead = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.3, 6), bulbMat);
   lanternHead.position.y = 2.68;
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 12, 12),
+    new THREE.MeshBasicMaterial({
+      color: lampHex,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  );
+  halo.position.y = 2.68;
   const roof = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 6), ironMat);
   roof.position.y = 2.9;
 
-  group.add(base, pole, lanternHead, roof);
-  return { group };
+  group.add(base, pole, lanternHead, halo, roof);
+  return {
+    group,
+    animated: {
+      kind: 'pulseGlow',
+      mat: bulbMat,
+      baseIntensity: 0.85,
+      seed: index * 1.15,
+    },
+  };
 }
 
 function buildNeonOpenSign(item, index, maxAnisotropy) {
@@ -503,7 +524,7 @@ export function buildDecorationProp(item, index, { isSelected = false, maxAnisot
       built = buildBistroTable(item, index);
       break;
     case 'STREET_LAMP':
-      built = buildStreetLamp();
+      built = buildStreetLamp(item, index);
       break;
     case 'NEON_OPEN_SIGN':
       built = buildNeonOpenSign(item, index, maxAnisotropy);
