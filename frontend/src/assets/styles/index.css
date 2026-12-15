@@ -6291,6 +6291,68 @@ html[data-lang='ur'] .tabular-nums {
   transform: translateX(16px);
 }
 
+/* --- Compact Owner Menu Cards & Slim Popup Note --- */
+.dashboard-section--compact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.panel-card--compact {
+  padding: 12px 16px;
+  margin-bottom: 0;
+}
+
+.popup-editor__form--compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.popup-editor__form--compact input {
+  flex: 1;
+  min-height: 38px;
+  padding: 6px 12px;
+  margin-top: 0;
+  font-size: 0.92rem;
+}
+
+.popup-compact-btn {
+  min-height: 38px;
+  padding: 6px 14px;
+  margin-top: 0;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.popup-editor__templates--compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.popup-template-chip {
+  min-height: 30px;
+  margin-top: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.popup-template-chip:hover {
+  border-color: var(--color-forest);
+  color: var(--color-text);
+  background: var(--color-selected-bg);
+}
+
 
 
 
