@@ -9,11 +9,7 @@ const ApiError = require('../utils/ApiError');
 
 const parsedDishOutputSchema = z.object({
   name: z.string().trim().min(2, 'Could not detect a valid dish name').max(120),
-  price: z.coerce
-    .number()
-    .finite()
-    .positive('Could not detect a valid dish price (try saying e.g. "Chicken Biryani 450 rupees 10 plates")')
-    .max(999999),
+  price: z.union([z.coerce.number().finite().positive().max(999999), z.null()]).optional().default(null),
   availableQuantity: z.coerce.number().int().min(0).max(10000).default(10),
   description: z.string().trim().max(500).default(''),
   category: z.string().trim().max(80).nullable().default(null),
@@ -27,6 +23,25 @@ const parsedCommandOutputSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('MARK_ORDER_READY'),
     orderNumber: z.coerce.number().int().min(1).max(9999999),
+  }),
+  z.object({
+    action: z.literal('REPEAT_YESTERDAY_MENU'),
+  }),
+  z.object({
+    action: z.literal('UPDATE_DISH_PRICE'),
+    dishQuery: z.string().trim().min(1).max(120),
+    price: z.coerce.number().finite().positive().max(999999),
+  }),
+  z.object({
+    action: z.literal('ADD_NEW_DISH'),
+    name: z.string().trim().min(2).max(120),
+    price: z.union([z.coerce.number().finite().positive().max(999999), z.null()]).optional().default(null),
+    availableQuantity: z.coerce.number().int().min(0).max(10000).default(10),
+    category: z.string().trim().max(80).nullable().default(null),
+  }),
+  z.object({
+    action: z.literal('SET_KITCHEN_ACTIVE'),
+    isActive: z.boolean(),
   }),
 ]);
 
@@ -94,11 +109,11 @@ function mockParseDish(rawTranscript, { defaultQuantity = 10, existingCategories
     }
   }
 
-  // Extract price (e.g. "450 rupees", "PKR 450", "Rs. 450", "450 روپے", "for 450")
+  // Extract price (e.g. "450 rupees", "PKR 450", "Rs. 450", "price add krdo 500 Rs", "450 روپے")
   let price = null;
   let priceMatchedSpan = null;
   const pricePatterns = [
-    /(?:pkr|rs\.?|rupees?|rupay|price(?:\s+is)?|for|at|کی\s+قیمت|قیمت)\s*(\d+(?:\.\d{1,2})?)/i,
+    /(?:pkr|rs\.?|rupees?|rupay|price(?:\s+(?:is|add\s+krdo|add\s+kar\s+do|krdo|kar\s+do|set|rakh\s+do))?|for|at|کی\s+قیمت|قیمت)\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:pkr|rs\.?|rupees?|rupay|روپے))?/i,
     /(\d+(?:\.\d{1,2})?)\s*(?:pkr|rs\.?|rupees?|rupay|روپے|روپے\s+کی|روپے\s+کا)/i,
   ];
   for (const pat of pricePatterns) {
@@ -120,17 +135,18 @@ function mockParseDish(rawTranscript, { defaultQuantity = 10, existingCategories
     }
   }
 
-  // Extract dish name by stripping filler verbs, price span, quantity span, and descriptors
+  // Extract dish name by stripping English & Roman-Urdu/Urdu filler verbs, price span, quantity span
   let cleaned = text;
   if (priceMatchedSpan) cleaned = cleaned.replace(priceMatchedSpan, ' ');
   if (qtyMatchedSpan) cleaned = cleaned.replace(qtyMatchedSpan, ' ');
 
   cleaned = cleaned
     .replace(
-      /^(?:please\s+)?(?:add|create|new\s+dish|add\s+dish|dish\s+name\s+is|today\s+i\s+made|today\s+we\s+have|i\s+have|menu\s+mein|شامل\s+کریں|نیا\s+ڈش)\s+/i,
-      ''
+      /\b(?:please|add\s+new\s+dish|new\s+dish|add\s+dish|add\s+to\s+menu|add\s+krdo|add\s+kar\s+do|add\s+karo|add|create|dish\s+name\s+is|today\s+i\s+made|today\s+we\s+have|i\s+have|menu\s+mein|shamil\s+karo|shamil\s+krdo|shamil\s+kar\s+do|laga\s+do|daal\s+do|rakh\s+do|krdo|kar\s+do|karo|price|keemat|qimat|ki|ka|ko|hai|rs\.?|pkr|rupees?|rupay)\b/gi,
+      ' '
     )
-    .replace(/\b(?:category|in|under|available|today|only|per\s+plate|each|is|for|at|with|and)\b/gi, ',')
+    .replace(/(?:شامل\s+کریں|شامل\s+کرو|نئی\s+ڈش|نیا\s+ڈش|ڈش\s+شامل\s+کریں|قیمت|روپے|کر\s+دو|لگا\s+دو)/g, ' ')
+    .replace(/\b(?:category|in|under|available|today|only|per\s+plate|each|is|for|at|with|and|to)\b/gi, ',')
     .replace(/[،,;]+/g, ',');
 
   const segments = cleaned
@@ -159,12 +175,43 @@ function mockParseDish(rawTranscript, { defaultQuantity = 10, existingCategories
 }
 
 /**
- * Deterministic mock parser for the small fixed set of voice commands.
+ * Deterministic mock parser for owner voice commands (English, Roman Urdu, and Urdu script).
  */
-function mockParseCommand(rawTranscript) {
+function mockParseCommand(rawTranscript, dishCtx = {}) {
   const text = normalizeDigits(rawTranscript).trim();
 
-  // Command 1: "mark order 104 ready" / "order #104 is ready" / "آرڈر 104 تیار ہے"
+  // Command 1: Repeat previous / yesterday's menu
+  // e.g. "previous menu ko add krdo", "kal wala menu laga do", "repeat yesterday's menu", "پچھلا مینو لگا دو"
+  if (
+    /(?:previous|yesterday|last|kal\s+wala|kal\s+ka|purana|pichla|پچھلا|کل\s+کا|کل\s+والا).*(?:menu|مینو)/i.test(
+      text
+    ) ||
+    /(?:menu|مینو).*(?:repeat|restore|dobara|wapis|دوبارہ|واپس)/i.test(text)
+  ) {
+    return { action: 'REPEAT_YESTERDAY_MENU' };
+  }
+
+  // Command 2: Pause / Reopen kitchen (vacation mode)
+  if (
+    /(?:pause|stop|close|band|بند|روک).*(?:kitchen|cafe|orders?|کچن|آرڈر)/i.test(text) ||
+    /(?:kitchen|cafe|orders?|کچن|آرڈر).*(?:pause|stop|close|band\s+krdo|band\s+kar\s+do|band\s+karo|بند)/i.test(
+      text
+    )
+  ) {
+    return { action: 'SET_KITCHEN_ACTIVE', isActive: false };
+  }
+  if (
+    /(?:resume|reopen|open|start|khol|chalu|کھول|شروع).*(?:kitchen|cafe|orders?|کچن|آرڈر)/i.test(
+      text
+    ) ||
+    /(?:kitchen|cafe|orders?|کچن|آرڈر).*(?:resume|reopen|open|khol\s+do|khol\s+krdo|chalu|کھول)/i.test(
+      text
+    )
+  ) {
+    return { action: 'SET_KITCHEN_ACTIVE', isActive: true };
+  }
+
+  // Command 3: "mark order 104 ready" / "order #104 is ready" / "آرڈر 104 تیار ہے"
   const orderReadyMatch =
     text.match(/(?:mark\s+)?(?:order|آرڈر)\s*#?\s*(\d+)\s*(?:is\s+|ko\s+|کو\s+)?(?:ready|tayar|tayyar|تیار)/i) ||
     text.match(/(?:ready|tayar|تیار)\s+(?:order|آرڈر)\s*#?\s*(\d+)/i);
@@ -175,10 +222,33 @@ function mockParseCommand(rawTranscript) {
     };
   }
 
-  // Command 2: "<dish> is finished" / "<dish> sold out" / "<dish> khatam ho gayi" / "<dish> ختم"
+  // Command 4: Update existing dish price
+  // e.g. "Biryani ki price 500 Rs krdo", "change biryani price to 500", "بریانی کی قیمت 500 روپے کر دو"
+  const priceUpdateMatch =
+    text.match(
+      /^(?:change|update|set)?\s*(.+?)\s*(?:ki|ka|ke|of|'s)?\s*(?:price|rate|keemat|qimat|قیمت)\s*(?:to|is|ko|add\s+krdo|krdo|kar\s+do|karo|rakh\s+do)?\s*(?:pkr|rs\.?|rupees?|rupay)?\s*(\d+(?:\.\d{1,2})?)/i
+    ) ||
+    text.match(
+      /^(?:change|update|set)\s+(?:price|rate)\s+(?:of|for)\s+(.+?)\s+(?:to|at)\s*(?:pkr|rs\.?|rupees?|rupay)?\s*(\d+(?:\.\d{1,2})?)/i
+    );
+  if (priceUpdateMatch && !/\b(?:add\s+new\s+dish|new\s+dish|add\s+dish|نئی\s+ڈش)\b/i.test(text)) {
+    const query = priceUpdateMatch[1]
+      .replace(/^(?:the|dish)\s+/i, '')
+      .trim();
+    const nextPrice = Number(priceUpdateMatch[2]);
+    if (query.length >= 2 && Number.isFinite(nextPrice) && nextPrice > 0) {
+      return {
+        action: 'UPDATE_DISH_PRICE',
+        dishQuery: query,
+        price: nextPrice,
+      };
+    }
+  }
+
+  // Command 5: "<dish> is finished" / "<dish> sold out" / "<dish> khatam ho gayi" / "<dish> ختم"
   const soldOutPatterns = [
     /^(.+?)\s+(?:is\s+)?(?:finished|sold\s*out|out\s+of\s+stock|over|done|unavailable|khatam(?:\s+ho\s+gayi|\s+ho\s+gaya|\s+hai)?|ختم(?:\s+ہو\s+گئی|\s+ہو\s+گیا|\s+ہے)?)\s*[.!?]*$/i,
-    /^(?:mark|set|turn\s+off|disable|band\s+kar\s+do)\s+(.+?)\s+(?:as\s+)?(?:finished|sold\s*out|off|unavailable)\s*[.!?]*$/i,
+    /^(?:mark|set|turn\s+off|disable|band\s+kar\s+do|band\s+krdo)\s+(.+?)\s+(?:as\s+)?(?:finished|sold\s*out|off|unavailable)\s*[.!?]*$/i,
     /^(?:turn\s+off|sold\s*out|finish)\s+(.+?)\s*[.!?]*$/i,
   ];
   for (const pat of soldOutPatterns) {
@@ -187,6 +257,24 @@ function mockParseCommand(rawTranscript) {
       return {
         action: 'MARK_DISH_SOLD_OUT',
         dishQuery: m[1].trim(),
+      };
+    }
+  }
+
+  // Command 6: Add new dish straight from the command bar
+  // e.g. "add chicken biryani 5 plates 450 rs", "new dish chicken pulao price add krdo 500 rs"
+  if (
+    /\b(?:add|new\s+dish|create\s+dish|shamil|menu\s+mein)\b/i.test(text) ||
+    /(?:نئی\s+ڈش|شامل\s+کریں|شامل\s+کرو)/.test(text)
+  ) {
+    const dish = mockParseDish(text, dishCtx);
+    if (dish.name && dish.name.length >= 2) {
+      return {
+        action: 'ADD_NEW_DISH',
+        name: dish.name,
+        price: dish.price,
+        availableQuantity: dish.availableQuantity,
+        category: dish.category,
       };
     }
   }
@@ -253,10 +341,8 @@ async function callExternalLlmJson(systemPrompt, userPrompt) {
       return raw ? JSON.parse(raw) : null;
     }
   } catch (err) {
-    console.error(`[ai.service] External provider "${provider}" failed:`, err.message);
-    throw ApiError.badRequest(
-      'AI parser is temporarily unavailable. Please try again or enter the dish details manually.'
-    );
+    console.warn(`[ai.service] External provider "${provider}" failed (${err.message}); falling back to built-in local parser.`);
+    return null;
   }
 
   return null;
@@ -279,18 +365,23 @@ async function parseDishFromTranscript(ownerUserId, { transcript, language = 'en
   const existingCategories = cafe?.categories || [];
   const provider = getActiveProviderName();
 
-  let rawParsed;
-  if (provider === 'mock') {
-    rawParsed = mockParseDish(transcript, { defaultQuantity, existingCategories });
-  } else {
+  let activeProvider = provider;
+  let rawParsed = null;
+  if (provider !== 'mock') {
     const categoryHint = existingCategories.map((c) => c.name).join(', ') || 'Mains, Snacks, Desserts, Drinks';
     const systemPrompt = [
-      'You extract a homemade food menu item from a busy home-cook voice transcript (English or Urdu).',
-      'Return ONLY a valid JSON object with exact keys: name (string), price (number), availableQuantity (integer), description (string), category (string or null).',
+      'You extract a homemade food menu item from a busy home-cook voice transcript (English, Roman Urdu, or Urdu script).',
+      'Return ONLY a valid JSON object with exact keys: name (string), price (number or null if not spoken), availableQuantity (integer), description (string), category (string or null).',
       `Default availableQuantity to ${defaultQuantity} if not mentioned. Prefer matching one of these categories: ${categoryHint}.`,
       'No markdown, no code fences, no explanation.',
     ].join(' ');
     rawParsed = await callExternalLlmJson(systemPrompt, `[lang=${language}] ${transcript}`);
+    if (!rawParsed) {
+      activeProvider = 'mock';
+    }
+  }
+  if (!rawParsed) {
+    rawParsed = mockParseDish(transcript, { defaultQuantity, existingCategories });
   }
 
   const validated = parsedDishOutputSchema.safeParse(rawParsed);
@@ -305,7 +396,7 @@ async function parseDishFromTranscript(ownerUserId, { transcript, language = 'en
   );
 
   return {
-    provider,
+    provider: activeProvider,
     dish: {
       ...dish,
       categoryId: matchedCategory?.id || '',
@@ -316,36 +407,125 @@ async function parseDishFromTranscript(ownerUserId, { transcript, language = 'en
 async function parseCommandFromTranscript(ownerUserId, { transcript, language = 'en-US' }) {
   const cafe = await prisma.cafe.findUnique({
     where: { ownerId: ownerUserId },
-    select: { id: true, name: true },
+    include: { categories: { select: { id: true, name: true } } },
   });
   if (!cafe) {
     throw ApiError.notFound('You need a café before using kitchen voice commands');
   }
 
+  const defaultQuantity = Number(cafe.defaultQuantity ?? 10) || 10;
+  const existingCategories = cafe.categories || [];
   const provider = getActiveProviderName();
-  let rawCmd;
-  if (provider === 'mock') {
-    rawCmd = mockParseCommand(transcript);
-  } else {
+  let activeProvider = provider;
+  let rawCmd = null;
+
+  if (provider !== 'mock') {
     const systemPrompt = [
-      'You parse a home-cook voice command into ONE of two strict JSON shapes, or {"action":"UNKNOWN"}.',
-      '1) Dish sold out/finished: {"action":"MARK_DISH_SOLD_OUT","dishQuery":"<dish name>"}',
+      'You parse a home-cook voice command (English, Roman Urdu, or Urdu script) into ONE of these strict JSON shapes, or {"action":"UNKNOWN"}:',
+      '1) Dish sold out: {"action":"MARK_DISH_SOLD_OUT","dishQuery":"<dish name>"}',
       '2) Mark order ready: {"action":"MARK_ORDER_READY","orderNumber":104}',
+      '3) Repeat previous/yesterday menu: {"action":"REPEAT_YESTERDAY_MENU"}',
+      '4) Update dish price: {"action":"UPDATE_DISH_PRICE","dishQuery":"<dish name>","price":500}',
+      '5) Add new dish: {"action":"ADD_NEW_DISH","name":"<dish name>","price":500,"availableQuantity":10,"category":"Mains"}',
+      '6) Pause or reopen kitchen: {"action":"SET_KITCHEN_ACTIVE","isActive":false}',
       'Return ONLY valid JSON. No markdown or prose.',
     ].join(' ');
     rawCmd = await callExternalLlmJson(systemPrompt, `[lang=${language}] ${transcript}`);
+    if (!rawCmd) {
+      activeProvider = 'mock';
+    }
+  }
+  if (!rawCmd) {
+    rawCmd = mockParseCommand(transcript, { defaultQuantity, existingCategories });
   }
 
   const validated = parsedCommandOutputSchema.safeParse(rawCmd);
   if (!validated.success) {
     throw ApiError.badRequest(
-      'Command not recognized. Try saying "<dish> is finished" or "mark order 101 ready".'
+      'Command not recognized. Try saying "Add Chicken Biryani 450 Rs 5 plates", "Previous menu ko add krdo", "Biryani ki price 500 Rs krdo", "Biryani khatam ho gayi", or "Order 101 ready".'
     );
   }
 
   const cmd = validated.data;
 
   // Resolve target STRICTLY inside THIS owner's café so other cafés can never be affected.
+  if (cmd.action === 'REPEAT_YESTERDAY_MENU') {
+    return {
+      provider: activeProvider,
+      command: {
+        action: 'REPEAT_YESTERDAY_MENU',
+        cafeId: cafe.id,
+        summary: 'Restore your previous / yesterday’s menu for today',
+      },
+    };
+  }
+
+  if (cmd.action === 'SET_KITCHEN_ACTIVE') {
+    return {
+      provider: activeProvider,
+      command: {
+        action: 'SET_KITCHEN_ACTIVE',
+        cafeId: cafe.id,
+        isActive: cmd.isActive,
+        summary: cmd.isActive
+          ? 'Reopen your kitchen to accept new orders'
+          : 'Pause all new orders (Vacation mode)',
+      },
+    };
+  }
+
+  if (cmd.action === 'ADD_NEW_DISH') {
+    const matchedCategory = existingCategories.find(
+      (c) => cmd.category && c.name.toLowerCase() === cmd.category.toLowerCase()
+    );
+    const priceText = cmd.price ? `PKR ${cmd.price}` : 'price to be confirmed';
+    return {
+      provider: activeProvider,
+      command: {
+        action: 'ADD_NEW_DISH',
+        cafeId: cafe.id,
+        dish: {
+          name: cmd.name,
+          price: cmd.price,
+          availableQuantity: cmd.availableQuantity,
+          categoryId: matchedCategory?.id || '',
+          category: cmd.category || null,
+        },
+        summary: `Add new dish "${cmd.name}" (${priceText}, ${cmd.availableQuantity} plates)`,
+      },
+    };
+  }
+
+  if (cmd.action === 'UPDATE_DISH_PRICE') {
+    const foods = await prisma.food.findMany({
+      where: { cafeId: cafe.id },
+      select: { id: true, name: true, price: true },
+    });
+    const q = cmd.dishQuery.toLowerCase();
+    const match =
+      foods.find((f) => f.name.toLowerCase() === q) ||
+      foods.find((f) => f.name.toLowerCase().includes(q)) ||
+      foods.find((f) => q.includes(f.name.toLowerCase()));
+
+    if (!match) {
+      throw ApiError.notFound(
+        `Could not find a dish matching "${cmd.dishQuery}" in your kitchen menu.`
+      );
+    }
+
+    return {
+      provider: activeProvider,
+      command: {
+        action: 'UPDATE_DISH_PRICE',
+        cafeId: cafe.id,
+        foodId: match.id,
+        dishName: match.name,
+        price: cmd.price,
+        summary: `Update "${match.name}" price to PKR ${cmd.price}`,
+      },
+    };
+  }
+
   if (cmd.action === 'MARK_DISH_SOLD_OUT') {
     const foods = await prisma.food.findMany({
       where: { cafeId: cafe.id },
@@ -364,7 +544,7 @@ async function parseCommandFromTranscript(ownerUserId, { transcript, language = 
     }
 
     return {
-      provider,
+      provider: activeProvider,
       command: {
         action: 'MARK_DISH_SOLD_OUT',
         cafeId: cafe.id,
@@ -391,7 +571,7 @@ async function parseCommandFromTranscript(ownerUserId, { transcript, language = 
     }
 
     return {
-      provider,
+      provider: activeProvider,
       command: {
         action: 'MARK_ORDER_READY',
         cafeId: cafe.id,
