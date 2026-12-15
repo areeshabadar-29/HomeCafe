@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import addressApi from '../api/address.api';
 import useAuth from '../hooks/useAuth';
-import AddressMapPicker from '../components/address/AddressMapPicker.jsx';
 import {
   ADDRESS_LABEL_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
   formatAddressLabel,
 } from '../utils/savedDetails';
+
+const AddressMapPicker = lazy(() => import('../components/address/AddressMapPicker.jsx'));
 
 const EMPTY_FORM = {
   label: 'HOME',
@@ -244,13 +245,21 @@ function AddressesPage() {
             />
 
             <label>Map pin (optional — helps drivers find you faster)</label>
-            <AddressMapPicker
-              lat={form.lat}
-              lng={form.lng}
-              onChange={(pickedLat, pickedLng) =>
-                setForm((p) => ({ ...p, lat: String(pickedLat), lng: String(pickedLng) }))
+            <Suspense
+              fallback={
+                <div className="lazy-scene-skeleton" style={{ height: 220 }}>
+                  Loading map…
+                </div>
               }
-            />
+            >
+              <AddressMapPicker
+                lat={form.lat}
+                lng={form.lng}
+                onChange={(pickedLat, pickedLng) =>
+                  setForm((p) => ({ ...p, lat: String(pickedLat), lng: String(pickedLng) }))
+                }
+              />
+            </Suspense>
 
             <label htmlFor="addr-note">Delivery note (optional)</label>
             <input
