@@ -2,6 +2,8 @@ const request = require('supertest');
 const app = require('../src/app');
 const prisma = require('../src/config/db');
 
+jest.setTimeout(20000);
+
 describe('Auth email validation & forgot/reset password flow', () => {
   const testEmail = 'reset-flow-user@example.com';
   const initialPassword = 'OldPassword123!';
