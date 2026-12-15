@@ -246,7 +246,7 @@ function OwnerOrderBoard({
                 disabled={busyId === o.id}
                 onClick={() => onTransitionOrder(o.id, 'READY')}
               >
-                Mark ready
+                {busyId === o.id ? 'Updating…' : 'Mark ready'}
               </button>
             </div>
           )}
@@ -327,7 +327,7 @@ function OwnerOrderBoard({
                     disabled={busyId === o.id}
                     onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
                   >
-                    Mark delivered
+                    {busyId === o.id ? 'Updating…' : 'Mark delivered'}
                   </button>
                 </>
               )}
