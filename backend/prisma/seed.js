@@ -56,12 +56,12 @@ async function main() {
     skyMood: 'GOLDEN_HOUR',
     signSubtitle: 'Biryani & Homestyle Karahi',
     decorations: [
-      { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
-      { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#F59E0B' },
-      { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1 },
+      { id: 'dec-1', type: 'HANGING_LANTERN', x: -1.65, y: 2.02, z: 1.52, scale: 1, color: '#FF3B6B' },
+      { id: 'dec-2', type: 'HANGING_LANTERN', x: 1.65, y: 2.02, z: 1.52, scale: 1, color: '#06B6D4' },
+      { id: 'dec-3', type: 'HANGING_FLOWER_BASKET', x: -2.45, y: 2.15, z: 0.78, scale: 1, color: '#EC4899' },
       { id: 'dec-4', type: 'CHALKBOARD_MENU', x: -2.15, y: 0, z: 1.45, scale: 1, label: 'FRESH BIRYANI' },
-      { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1 },
-      { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, label: 'HOT & FRESH' },
+      { id: 'dec-5', type: 'BISTRO_TABLE', x: 1.45, y: 0, z: 1.65, scale: 1, color: '#8B5CF6' },
+      { id: 'dec-6', type: 'NEON_OPEN_SIGN', x: 1.55, y: 1.45, z: 0.65, scale: 1, color: '#FF2E63', label: 'HOT & FRESH' },
       { id: 'dec-7', type: 'FAIRY_LIGHTS', x: 0, y: 2.38, z: 1.48, scale: 1 },
     ],
   });
