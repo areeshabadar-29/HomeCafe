@@ -6084,6 +6084,48 @@ html[data-lang='ur'] .tabular-nums {
   margin-top: 0;
 }
 
+/* --- Notification Dropdown Close Button & Dedicated Owner Tab Header --- */
+.notif-dropdown__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notif-dropdown__close {
+  min-width: 34px;
+  min-height: 34px;
+  margin-top: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  color: var(--color-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.notif-dropdown__close:hover {
+  background: var(--color-border-soft);
+}
+
+.owner-tab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.owner-tab-header h1 {
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+  color: var(--color-heading-accent);
+}
+
 
 
 
