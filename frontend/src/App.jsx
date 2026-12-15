@@ -17,6 +17,8 @@ import StickyTiffinBar from './components/cart/StickyTiffinBar.jsx';
 import OrderNotificationWatcher from './components/order/OrderNotificationWatcher.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
+import ResetPasswordPage from './pages/ResetPasswordPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import CreateCafePage from './pages/CreateCafePage.jsx';
 import CafeDashboardPage from './pages/CafeDashboardPage.jsx';
@@ -61,6 +63,8 @@ function App() {
                       <Route path="/" element={<HomePage />} />
                       <Route path="/login" element={<LoginPage />} />
                       <Route path="/register" element={<RegisterPage />} />
+                      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                      <Route path="/reset-password" element={<ResetPasswordPage />} />
                       <Route path="/driver/signup" element={<RegisterPage defaultRole="DRIVER" />} />
 
                       {/* Public storefront & discovery */}
