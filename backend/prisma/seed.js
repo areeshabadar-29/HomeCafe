@@ -243,6 +243,286 @@ async function main() {
     });
   }
 
+  // Ensure Warm Crumb Bakery has at least one dish for multi-kitchen delivery pool demos
+  let cafe2Food = await prisma.food.findFirst({ where: { cafeId: cafe2.id } });
+  if (!cafe2Food) {
+    const bakeryCat = await prisma.category.create({
+      data: { cafeId: cafe2.id, name: 'Bakery', sortOrder: 1 },
+    });
+    cafe2Food = await prisma.food.create({
+      data: {
+        cafeId: cafe2.id,
+        categoryId: bakeryCat.id,
+        name: 'Cardamom Morning Bun',
+        description: 'Flaky braided brioche swirled with green cardamom and brown butter.',
+        imageUrl: '/assets/images/dish_cardamom_bun_1796123130475.jpg',
+        ingredients: 'flour, butter, cardamom, sugar, milk',
+        price: 290,
+        preparationTimeMinutes: 15,
+        availableQuantity: 12,
+        isEnabled: true,
+      },
+    });
+  }
+
+  // Seed demo approved driver account (and approve any existing demo driver profile for presentation)
+  const demoDriverUser = await prisma.user.upsert({
+    where: { email: 'rider@homecafe.local' },
+    update: {},
+    create: {
+      name: 'Hamza Rider',
+      email: 'rider@homecafe.local',
+      passwordHash: demoPasswordHash,
+      phone: '+92 322 8899001',
+      role: 'DRIVER',
+    },
+  });
+
+  await prisma.driverProfile.upsert({
+    where: { userId: demoDriverUser.id },
+    update: { approvalStatus: 'APPROVED', isOnline: true },
+    create: {
+      userId: demoDriverUser.id,
+      vehicleType: 'BIKE',
+      plateNumber: 'LEB-4821',
+      approvalStatus: 'APPROVED',
+      isOnline: true,
+      lastLat: 31.5102,
+      lastLng: 74.3441,
+    },
+  });
+
+  // Approve any pending local driver profiles (e.g. student demo driver) and pick primary driver to assign demo jobs
+  await prisma.driverProfile.updateMany({
+    where: { approvalStatus: 'PENDING' },
+    data: { approvalStatus: 'APPROVED', isOnline: true, lastLat: 31.5102, lastLng: 74.3441 },
+  });
+
+  const allDrivers = await prisma.driverProfile.findMany({
+    orderBy: [{ createdAt: 'asc' }],
+    include: { user: true },
+  });
+  const targetDriverUserId =
+    allDrivers.find((d) => d.user?.email !== 'rider@homecafe.local')?.userId || demoDriverUser.id;
+
+  // Ensure Sana's Kitchen has foods referenced for demo delivery orders
+  const sanaFoods = await prisma.food.findMany({ where: { cafeId: cafe1.id } });
+  const biryani = sanaFoods.find((f) => /biryani/i.test(f.name)) || sanaFoods[0];
+  const kheer = sanaFoods.find((f) => /kheer/i.test(f.name)) || sanaFoods[1] || biryani;
+
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+
+  // Seed 2 Ready Pool delivery orders (unassigned) if fewer than 2 READY delivery orders exist
+  const existingReadyPool = await prisma.order.count({
+    where: {
+      fulfillmentType: 'DELIVERY',
+      status: 'READY',
+      deliveryAssignment: null,
+    },
+  });
+
+  if (existingReadyPool < 2 && biryani && cafe2Food) {
+    const cafe1Count = await prisma.order.count({ where: { cafeId: cafe1.id } });
+    await prisma.order.create({
+      data: {
+        orderNumber: 101 + cafe1Count,
+        customerId: hira.id,
+        cafeId: cafe1.id,
+        status: 'READY',
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        paymentStatus: 'PENDING',
+        paymentProvider: 'COD',
+        paymentReference: 'COD-DEMO101',
+        deliveryAddress: 'House 24-B, Block K, Gulberg II, Lahore',
+        deliveryLat: 31.5152,
+        deliveryLng: 74.3489,
+        deliveryNote: 'Call on arrival at main gate',
+        deliverySlot: 'ASAP (30–40 min)',
+        scheduledDate: todayKey,
+        subtotal: 900,
+        discountAmount: 0,
+        deliveryFee: 150,
+        total: 1050,
+        items: {
+          create: [{ foodId: biryani.id, quantity: 2, unitPrice: 450, lineTotal: 900 }],
+        },
+      },
+    });
+
+    const cafe2Count = await prisma.order.count({ where: { cafeId: cafe2.id } });
+    await prisma.order.create({
+      data: {
+        orderNumber: 101 + cafe2Count,
+        customerId: hira.id,
+        cafeId: cafe2.id,
+        status: 'READY',
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'JAZZCASH',
+        paymentStatus: 'AUTHORIZED',
+        paymentProvider: 'SANDBOX',
+        paymentReference: 'SBX-JAZZ-DEMO2',
+        deliveryAddress: 'Flat 4, Model Town Link Road, Lahore',
+        deliveryLat: 31.4865,
+        deliveryLng: 74.3212,
+        deliveryNote: 'Leave with guard if busy',
+        deliverySlot: 'ASAP (30–40 min)',
+        scheduledDate: todayKey,
+        subtotal: 580,
+        discountAmount: 0,
+        deliveryFee: 120,
+        total: 700,
+        items: {
+          create: [{ foodId: cafe2Food.id, quantity: 2, unitPrice: 290, lineTotal: 580 }],
+        },
+      },
+    });
+  }
+
+  // Seed active & completed deliveries for the target driver if they have none yet
+  const existingDriverJobs = await prisma.deliveryAssignment.count({
+    where: { driverId: targetDriverUserId },
+  });
+
+  if (existingDriverJobs === 0 && biryani && kheer && cafe2Food) {
+    // 1. ASSIGNED delivery (COD PENDING) with a live customer chat message
+    const c1Count = await prisma.order.count({ where: { cafeId: cafe1.id } });
+    const assignedOrder = await prisma.order.create({
+      data: {
+        orderNumber: 101 + c1Count,
+        customerId: hira.id,
+        cafeId: cafe1.id,
+        status: 'ASSIGNED',
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        paymentStatus: 'PENDING',
+        paymentProvider: 'COD',
+        paymentReference: 'COD-DEMO201',
+        deliveryAddress: 'House 18, Street 7, Gulberg III, Lahore',
+        deliveryLat: 31.5088,
+        deliveryLng: 74.3492,
+        deliveryNote: 'Green gate next to corner bakery',
+        deliverySlot: 'ASAP (30–40 min)',
+        scheduledDate: todayKey,
+        subtotal: 630,
+        discountAmount: 0,
+        deliveryFee: 150,
+        total: 780,
+        items: {
+          create: [
+            { foodId: biryani.id, quantity: 1, unitPrice: 450, lineTotal: 450 },
+            { foodId: kheer.id, quantity: 1, unitPrice: 180, lineTotal: 180 },
+          ],
+        },
+      },
+    });
+    await prisma.deliveryAssignment.create({
+      data: {
+        orderId: assignedOrder.id,
+        driverId: targetDriverUserId,
+        status: 'ASSIGNED',
+        deliveryFee: 150,
+        feeStatus: 'AGREED',
+        assignedAt: new Date(now.getTime() - 1000 * 60 * 8),
+      },
+    });
+    const driverChat = await prisma.conversation.upsert({
+      where: { orderId_type: { orderId: assignedOrder.id, type: 'CUSTOMER_DRIVER' } },
+      update: {},
+      create: { orderId: assignedOrder.id, type: 'CUSTOMER_DRIVER' },
+    });
+    await prisma.message.create({
+      data: {
+        conversationId: driverChat.id,
+        senderId: hira.id,
+        content: 'Salam! Please ring the gate bell when you arrive with the biryani.',
+      },
+    });
+
+    // 2. PICKED_UP delivery (ready for one-tap "Mark Delivered" + COD auto-capture demo)
+    const c2Count = await prisma.order.count({ where: { cafeId: cafe2.id } });
+    const pickedUpOrder = await prisma.order.create({
+      data: {
+        orderNumber: 101 + c2Count,
+        customerId: hira.id,
+        cafeId: cafe2.id,
+        status: 'PICKED_UP',
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        paymentStatus: 'PENDING',
+        paymentProvider: 'COD',
+        paymentReference: 'COD-DEMO202',
+        deliveryAddress: 'House 9, Block C, Model Town, Lahore',
+        deliveryLat: 31.4821,
+        deliveryLng: 74.3284,
+        deliveryNote: 'Please keep buns upright',
+        deliverySlot: 'ASAP (30–40 min)',
+        scheduledDate: todayKey,
+        subtotal: 580,
+        discountAmount: 0,
+        deliveryFee: 120,
+        total: 700,
+        items: {
+          create: [{ foodId: cafe2Food.id, quantity: 2, unitPrice: 290, lineTotal: 580 }],
+        },
+      },
+    });
+    await prisma.deliveryAssignment.create({
+      data: {
+        orderId: pickedUpOrder.id,
+        driverId: targetDriverUserId,
+        status: 'PICKED_UP',
+        deliveryFee: 120,
+        feeStatus: 'AGREED',
+        assignedAt: new Date(now.getTime() - 1000 * 60 * 22),
+        pickedUpAt: new Date(now.getTime() - 1000 * 60 * 10),
+      },
+    });
+
+    // 3. DELIVERED completed delivery (COD PAID) for completed history
+    const c1CountNext = await prisma.order.count({ where: { cafeId: cafe1.id } });
+    const deliveredOrder = await prisma.order.create({
+      data: {
+        orderNumber: 101 + c1CountNext,
+        customerId: hira.id,
+        cafeId: cafe1.id,
+        status: 'DELIVERED',
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        paymentStatus: 'PAID',
+        paymentProvider: 'COD',
+        paymentReference: 'COD-DEMO203',
+        paidAt: new Date(now.getTime() - 1000 * 60 * 40),
+        deliveryAddress: 'Apartment 302, Liberty Heights, Gulberg, Lahore',
+        deliveryLat: 31.512,
+        deliveryLng: 74.342,
+        deliverySlot: '12:00 – 13:00',
+        scheduledDate: todayKey,
+        subtotal: 450,
+        discountAmount: 0,
+        deliveryFee: 150,
+        total: 600,
+        items: {
+          create: [{ foodId: biryani.id, quantity: 1, unitPrice: 450, lineTotal: 450 }],
+        },
+      },
+    });
+    await prisma.deliveryAssignment.create({
+      data: {
+        orderId: deliveredOrder.id,
+        driverId: targetDriverUserId,
+        status: 'DELIVERED',
+        deliveryFee: 150,
+        feeStatus: 'AGREED',
+        assignedAt: new Date(now.getTime() - 1000 * 60 * 70),
+        pickedUpAt: new Date(now.getTime() - 1000 * 60 * 55),
+        deliveredAt: new Date(now.getTime() - 1000 * 60 * 40),
+      },
+    });
+  }
+
   console.log('Seed completed for SQL Server database.');
 }
 
