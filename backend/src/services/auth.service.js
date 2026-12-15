@@ -1,5 +1,6 @@
 // Business logic for authentication and roles.
 
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
 const env = require('../config/env');
@@ -8,6 +9,12 @@ const { ROLES, PUBLIC_SIGNUP_ROLES } = require('../constants/roles');
 const { signAccessToken, signRefreshToken, verifyRefreshToken } = require('./token.service');
 
 const SALT_ROUNDS = 12;
+const PASSWORD_RESET_TTL_MINUTES = 15;
+const PASSWORD_RESET_TTL_MS = PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
+
+function hashResetToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
 
 function toPublicUser(user) {
   return {
@@ -170,12 +177,85 @@ async function updatePreferences(userId, { defaultPaymentMethod }) {
   return toPublicUser(user);
 }
 
+async function requestPasswordReset({ email }) {
+  const user = await prisma.user.findUnique({ where: { email } });
+
+  // Always return a generic response so callers cannot enumerate registered emails.
+  const baseResult = {
+    sent: true,
+    expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+  };
+
+  if (!user || !user.isActive) {
+    return baseResult;
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: expiresAt,
+    },
+  });
+
+  if (env.nodeEnv !== 'production') {
+    const devResetPath = `/reset-password?token=${rawToken}`;
+    if (env.nodeEnv === 'development') {
+      console.log(`[HomeCafe Auth] Password reset link for ${user.email}: ${devResetPath}`);
+    }
+    return {
+      ...baseResult,
+      devResetToken: rawToken,
+      devResetPath,
+    };
+  }
+
+  return baseResult;
+}
+
+async function resetPassword({ token, newPassword }) {
+  const tokenHash = hashResetToken(token);
+  const now = new Date();
+
+  const user = await prisma.user.findFirst({
+    where: {
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { gt: now },
+      isActive: true,
+    },
+  });
+
+  if (!user) {
+    throw ApiError.badRequest(
+      'This password reset link is invalid or has expired. Please request a new one.'
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      passwordHash,
+      passwordResetTokenHash: null,
+      passwordResetExpiresAt: null,
+    },
+  });
+
+  return { reset: true };
+}
+
 module.exports = {
   register,
   login,
   refresh,
   getById,
   updatePreferences,
+  requestPasswordReset,
+  resetPassword,
   toPublicUser,
   getSuperAdminBootstrapStatus,
   claimSuperAdmin,
