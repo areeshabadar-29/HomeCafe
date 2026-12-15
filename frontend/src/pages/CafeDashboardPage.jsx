@@ -654,6 +654,21 @@ function CafeDashboardPage({ section = 'rail' }) {
     }
   }
 
+  async function handleConfirmPayment(orderId) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await orderApi.confirmPaymentCollected(orderId);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)));
+      setNotice(`Cash payment marked as collected for Order #${updated.orderNumber}.`);
+    } catch (err) {
+      setError(getFriendlyError(err, lang));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   function handleTestBell() {
     playNewOrderChime();
     setFlashActive(true);
@@ -867,6 +882,7 @@ function CafeDashboardPage({ section = 'rail' }) {
             planName={planName}
             busyId={busyId}
             onTransitionOrder={handleOrderTransition}
+            onConfirmPayment={handleConfirmPayment}
             onAssignDriver={handleAssignDriver}
             onRespondProposedFee={handleRespondProposedFee}
             onOpenChat={setChatOrder}
