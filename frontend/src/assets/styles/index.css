@@ -6477,6 +6477,252 @@ html[data-lang='ur'] .tabular-nums {
   font-weight: 500;
 }
 
+/* --- Phase 8: Payment types UX & 3D Cafe Basic vs Pro Studio --- */
+.payment-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.payment-choice-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.payment-choice-card__badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.payment-choice-card--active .payment-choice-card__badge {
+  background: var(--color-selected-bg);
+  border-color: var(--color-forest);
+  color: var(--color-forest);
+}
+
+.payment-checkout-note {
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  color: var(--color-muted);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.rail-card__payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rail-card__payment-row .rail-card__total {
+  margin: 0;
+}
+
+.payment-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+  color: var(--color-text);
+}
+
+.payment-status-pill--paid {
+  background: #e8f5ee;
+  border-color: #a7d7bc;
+  color: #166534;
+}
+
+.payment-status-pill--authorized {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+
+.payment-status-pill--pending {
+  background: #fef9c3;
+  border-color: #fde047;
+  color: #854d0e;
+}
+
+.payment-status-pill--refunded {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  color: #4b5563;
+}
+
+.payment-status-pill--failed {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+[data-theme='dark'] .payment-status-pill--paid {
+  background: rgba(22, 101, 52, 0.25);
+  border-color: rgba(134, 239, 172, 0.35);
+  color: #86efac;
+}
+
+[data-theme='dark'] .payment-status-pill--authorized {
+  background: rgba(55, 48, 163, 0.28);
+  border-color: rgba(165, 180, 252, 0.35);
+  color: #c7d2fe;
+}
+
+[data-theme='dark'] .payment-status-pill--pending {
+  background: rgba(133, 77, 14, 0.28);
+  border-color: rgba(253, 224, 71, 0.35);
+  color: #fde047;
+}
+
+.payment-receipt-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
+}
+
+.payment-receipt-strip__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.payment-receipt-strip__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-tier-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.studio-tier-bar__info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.studio-tier-bar__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.studio-tier-pill--basic {
+  background: #e8f5ee;
+  color: #166534;
+  border: 1px solid #a7d7bc;
+}
+
+.studio-tier-pill--pro {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.studio-upgrade-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-note-border);
+  background: var(--color-note-bg);
+  color: var(--color-text);
+  font-size: 0.88rem;
+}
+
+.studio-palette-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.88rem;
+}
+
+.studio-basic-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #e8f5ee;
+  color: #166534;
+  border: 1px solid #a7d7bc;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .studio-basic-tag,
+[data-theme='dark'] .studio-tier-pill--basic {
+  background: rgba(22, 101, 52, 0.25);
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+}
+
+[data-theme='dark'] .studio-tier-pill--pro {
+  background: rgba(146, 64, 14, 0.3);
+  color: #fde68a;
+  border-color: rgba(252, 211, 77, 0.35);
+}
+
 
 
 
