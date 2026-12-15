@@ -7,6 +7,7 @@ import useAuth from '../hooks/useAuth';
 import useCafe from '../hooks/useCafe';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getFriendlyError } from '../utils/friendlyError';
+import { formatCurrency } from '../utils/format';
 import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import AppFeedbackBox from '../components/common/AppFeedbackBox.jsx';
@@ -46,6 +47,7 @@ function HomePage() {
   const debouncedSearch = useDebouncedValue(searchInput, 300);
 
   const [cafes, setCafes] = useState([]);
+  const [surplusFoods, setSurplusFoods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -85,6 +87,21 @@ function HomePage() {
     loadCafes();
   }, [loadCafes]);
 
+  useEffect(() => {
+    let cancelled = false;
+    discoveryApi
+      .searchFoods({ surplusOnly: true, pageSize: 4 })
+      .then((data) => {
+        if (!cancelled) setSurplusFoods(data.foods || []);
+      })
+      .catch(() => {
+        // non-blocking optional widget
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const bestChefKitchen = cafes.find((c) => c.isBestChefOfMonth);
 
   return (
@@ -117,6 +134,58 @@ function HomePage() {
             referrerPolicy="no-referrer"
           />
         </div>
+      </section>
+
+      {/* Student Budget & Zero-Waste Surplus Finder */}
+      <section className="budget-strip" aria-label="Student budget meals and surplus deals">
+        <div className="budget-strip__top">
+          <div>
+            <strong>Student &amp; everyday budget meals</strong>
+            <span className="cafe-card__meta" style={{ marginLeft: '8px' }}>
+              Affordable homemade plates &amp; zero-waste end-of-day deals
+            </span>
+          </div>
+          <div className="budget-strip__pills">
+            <Link to="/browse?mode=dishes&maxPrice=300" className="filter-pill">
+              Under Rs 300
+            </Link>
+            <Link to="/browse?mode=dishes&maxPrice=500" className="filter-pill">
+              Under Rs 500
+            </Link>
+            <Link
+              to="/browse?mode=dishes&surplusOnly=true"
+              className="filter-pill filter-pill--surplus"
+            >
+              Tonight&apos;s Surplus Deals
+              {surplusFoods.length > 0 ? ` (${surplusFoods.length})` : ''}
+            </Link>
+          </div>
+        </div>
+
+        {surplusFoods.length > 0 && (
+          <div className="surplus-mini-grid">
+            {surplusFoods.map((dish) => (
+              <Link key={dish.id} to={`/foods/${dish.id}`} className="surplus-mini-card">
+                <div className="surplus-mini-card__top">
+                  <span className="surplus-pill">−{dish.surplusDiscountPercent}%</span>
+                  <span className="cafe-card__meta tabular-nums">
+                    {dish.availableQuantity} left
+                  </span>
+                </div>
+                <strong>{dish.name}</strong>
+                <span className="cafe-card__meta">{dish.cafe?.name || 'Home kitchen'}</span>
+                <div className="food-card__price-group" style={{ marginTop: '4px' }}>
+                  <span className="food-card__price-strike tabular-nums">
+                    {formatCurrency(dish.originalPrice ?? dish.price)}
+                  </span>
+                  <strong className="tabular-nums food-card__price-surplus">
+                    {formatCurrency(dish.effectivePrice)}
+                  </strong>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       {bestChefKitchen && (
