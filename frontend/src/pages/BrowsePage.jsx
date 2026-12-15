@@ -17,6 +17,7 @@ const EMPTY_FILTERS = {
   supportsDelivery: false,
   supportsPickup: false,
   availableOnly: false,
+  surplusOnly: false,
 };
 
 function BrowsePage() {
@@ -29,6 +30,8 @@ function BrowsePage() {
   const [filters, setFilters] = useState({
     ...EMPTY_FILTERS,
     categoryName: searchParams.get('categoryName') || '',
+    maxPrice: searchParams.get('maxPrice') || '',
+    surplusOnly: searchParams.get('surplusOnly') === 'true',
   });
   const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get('categoryName')));
   const [page, setPage] = useState(1);
@@ -66,7 +69,10 @@ function BrowsePage() {
         setResults(data.cafes);
         setPagination(data.pagination);
       } else {
-        const data = await discoveryApi.searchFoods(query);
+        const data = await discoveryApi.searchFoods({
+          ...query,
+          surplusOnly: filters.surplusOnly,
+        });
         setResults(data.foods);
         setPagination(data.pagination);
       }
@@ -88,8 +94,10 @@ function BrowsePage() {
     if (debouncedSearch) next.search = debouncedSearch;
     if (mode !== 'cafes') next.mode = mode;
     if (filters.categoryName) next.categoryName = filters.categoryName;
+    if (filters.maxPrice) next.maxPrice = filters.maxPrice;
+    if (filters.surplusOnly && mode === 'dishes') next.surplusOnly = 'true';
     setSearchParams(next, { replace: true });
-  }, [debouncedSearch, mode, filters.categoryName, setSearchParams]);
+  }, [debouncedSearch, mode, filters.categoryName, filters.maxPrice, filters.surplusOnly, setSearchParams]);
 
   function updateFilter(name, value) {
     setFilters((prev) => ({ ...prev, [name]: value }));
@@ -117,7 +125,24 @@ function BrowsePage() {
     advancedFilterCount > 0 ||
     filters.supportsDelivery ||
     filters.supportsPickup ||
-    filters.availableOnly;
+    filters.availableOnly ||
+    filters.surplusOnly;
+
+  function toggleBudgetCap(capString) {
+    const isSame = filters.maxPrice === capString;
+    if (!isSame && mode !== 'dishes') {
+      setMode('dishes');
+    }
+    updateFilter('maxPrice', isSame ? '' : capString);
+  }
+
+  function toggleSurplusOnly() {
+    const next = !filters.surplusOnly;
+    if (next && mode !== 'dishes') {
+      setMode('dishes');
+    }
+    updateFilter('surplusOnly', next);
+  }
 
   return (
     <div className="container storefront">
@@ -229,6 +254,33 @@ function BrowsePage() {
             </button>
           </>
         )}
+
+        <button
+          type="button"
+          aria-pressed={filters.surplusOnly}
+          className={`filter-pill ${filters.surplusOnly ? 'filter-pill--active' : ''}`}
+          onClick={toggleSurplusOnly}
+        >
+          {filters.surplusOnly ? '✓ ' : ''}Surplus deals
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={filters.maxPrice === '300'}
+          className={`filter-pill ${filters.maxPrice === '300' ? 'filter-pill--active' : ''}`}
+          onClick={() => toggleBudgetCap('300')}
+        >
+          {filters.maxPrice === '300' ? '✓ ' : ''}Under Rs 300
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={filters.maxPrice === '500'}
+          className={`filter-pill ${filters.maxPrice === '500' ? 'filter-pill--active' : ''}`}
+          onClick={() => toggleBudgetCap('500')}
+        >
+          {filters.maxPrice === '500' ? '✓ ' : ''}Under Rs 500
+        </button>
 
         {hasActiveFilters && (
           <button
