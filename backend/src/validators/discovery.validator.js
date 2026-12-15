@@ -53,6 +53,7 @@ const searchFoodsSchema = z.object({
       minPrice: optionalPrice,
       maxPrice: optionalPrice,
       availableOnly: optionalFlag,
+      surplusOnly: optionalFlag,
       ...paginationFields,
     })
     .refine(
