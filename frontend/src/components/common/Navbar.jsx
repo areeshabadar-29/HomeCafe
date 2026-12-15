@@ -9,6 +9,80 @@ import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useOwnerSidebar } from '../../context/OwnerSidebarContext.jsx';
 import { useSocket } from '../../context/SocketContext.jsx';
 
+function TopbarIcon({ name }) {
+  const props = {
+    width: 15,
+    height: 15,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true,
+    style: { flexShrink: 0 },
+  };
+
+  switch (name) {
+    case 'kitchens':
+      return (
+        <svg {...props}>
+          <path d="M3 10h18" />
+          <path d="M5 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
+          <path d="M4 10l2-5h12l2 5" />
+        </svg>
+      );
+    case 'cart':
+      return (
+        <svg {...props}>
+          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+      );
+    case 'orders':
+      return (
+        <svg {...props}>
+          <path d="M4 2h16v20l-3-2-2.5 2L12 20l-2.5 2L7 20l-3 2V2z" />
+          <line x1="8" y1="8" x2="16" y2="8" />
+          <line x1="8" y1="12" x2="14" y2="12" />
+        </svg>
+      );
+    case 'addresses':
+      return (
+        <svg {...props}>
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+      );
+    case 'deliveries':
+      return (
+        <svg {...props}>
+          <rect x="1" y="3" width="15" height="13" rx="2" />
+          <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+          <circle cx="5.5" cy="18.5" r="2.5" />
+          <circle cx="18.5" cy="18.5" r="2.5" />
+        </svg>
+      );
+    case 'myKitchen':
+      return (
+        <svg {...props}>
+          <path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z" />
+          <line x1="6" y1="17" x2="18" y2="17" />
+        </svg>
+      );
+    case 'globe':
+    default:
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="2" y1="12" x2="22" y2="12" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+        </svg>
+      );
+  }
+}
+
 function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const { hasCafe } = useCafe();
@@ -125,15 +199,15 @@ function Navbar() {
 
         <nav className="topbar__nav" aria-label="Main navigation">
           <NavLink to="/browse" className="topbar__link">
-            <span aria-hidden="true">🍲</span> {t('navKitchens')}
+            <TopbarIcon name="kitchens" /> <span>{t('navKitchens')}</span>
           </NavLink>
           <NavLink to="/cart" className="topbar__link">
-            <span aria-hidden="true">🛍️</span> {t('navCart')}{itemCount > 0 ? ` (${itemCount})` : ''}
+            <TopbarIcon name="cart" /> <span>{t('navCart')}{itemCount > 0 ? ` (${itemCount})` : ''}</span>
           </NavLink>
           {isAuthenticated && (
             <>
               <NavLink to="/orders" className="topbar__link">
-                <span aria-hidden="true">🧾</span> {t('navOrders')}
+                <TopbarIcon name="orders" /> <span>{t('navOrders')}</span>
                 {!hasCafe && !isDriver && unreadChatCount > 0 && (
                   <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                     {unreadChatCount}
@@ -141,13 +215,13 @@ function Navbar() {
                 )}
               </NavLink>
               <NavLink to="/addresses" className="topbar__link">
-                <span aria-hidden="true">📍</span> {t('navAddresses')}
+                <TopbarIcon name="addresses" /> <span>{t('navAddresses')}</span>
               </NavLink>
             </>
           )}
           {isAuthenticated && isDriver && (
             <NavLink to="/driver" className="topbar__link">
-              <span aria-hidden="true">🛵</span> {t('navDeliveries')}
+              <TopbarIcon name="deliveries" /> <span>{t('navDeliveries')}</span>
               {unreadChatCount > 0 && (
                 <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                   {unreadChatCount}
@@ -162,7 +236,7 @@ function Navbar() {
                 `topbar__link ${location.pathname.startsWith('/owner') ? 'active' : ''}`
               }
             >
-              <span aria-hidden="true">👩‍🍳</span> {t('navMyKitchen')}
+              <TopbarIcon name="myKitchen" /> <span>{t('navMyKitchen')}</span>
               {unreadChatCount > 0 && (
                 <span className="topbar-badge tabular-nums" style={{ marginLeft: '5px' }}>
                   {unreadChatCount}
@@ -188,7 +262,7 @@ function Navbar() {
             aria-label={t('langToggleAria')}
             title={t('langToggleAria')}
           >
-            <span aria-hidden="true">🌐</span>
+            <TopbarIcon name="globe" />
             <span>{t('langToggleLabel')}</span>
           </button>
 
