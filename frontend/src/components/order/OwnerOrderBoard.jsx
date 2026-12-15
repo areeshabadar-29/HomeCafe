@@ -29,6 +29,70 @@ function formatOrderSchedule(order, todayKey) {
   return parts.join(' · ');
 }
 
+function escapeHtml(raw) {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function printKitchenTicket(cafeName, order, todayKey) {
+  const win = window.open('', '_blank', 'width=380,height=600');
+  if (!win) return;
+
+  const itemsHtml = (order.items || [])
+    .map((item) => {
+      const custom = formatCustomizationSummary(item.customizations);
+      return `<tr>
+        <td style="padding:4px 0;vertical-align:top;"><strong>${Number(item.quantity)}×</strong> ${escapeHtml(
+        item.name || 'Dish'
+      )}${custom ? `<div style="font-size:11px;color:#444;">${escapeHtml(custom)}</div>` : ''}</td>
+        <td style="padding:4px 0;text-align:right;white-space:nowrap;">${escapeHtml(
+          formatCurrency(item.lineTotal ?? Number(item.unitPrice || 0) * Number(item.quantity || 1))
+        )}</td>
+      </tr>`;
+    })
+    .join('');
+
+  win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Kitchen Ticket #${escapeHtml(order.orderNumber)}</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 16px; color: #111; max-width: 320px; }
+    h1 { font-size: 16px; margin: 0 0 4px; text-transform: uppercase; }
+    p { margin: 3px 0; font-size: 12px; }
+    hr { border: none; border-top: 1px dashed #666; margin: 10px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .total { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(cafeName || 'HomeCafe Kitchen')}</h1>
+  <p><strong>ORDER #${escapeHtml(order.orderNumber)}</strong> · ${escapeHtml(formatClock(order.createdAt))}</p>
+  <p>Customer: ${escapeHtml(order.customer?.name || 'Customer')}</p>
+  <p>${escapeHtml(formatOrderSchedule(order, todayKey))}</p>
+  ${
+    order.fulfillmentType === 'DELIVERY' && order.deliveryAddress
+      ? `<p>Address: ${escapeHtml(order.deliveryAddress)}</p>`
+      : ''
+  }
+  ${order.notes ? `<p><strong>Note:</strong> ${escapeHtml(order.notes)}</p>` : ''}
+  <hr />
+  <table><tbody>${itemsHtml}</tbody></table>
+  <hr />
+  <div class="total"><span>TOTAL</span><span>${escapeHtml(formatCurrency(order.total))}</span></div>
+  <p style="margin-top:6px;">Payment: ${escapeHtml(formatPaymentMethod(order.paymentMethod))} (${escapeHtml(
+    formatPaymentStatus(order.paymentStatus, order.paymentMethod)
+  )})</p>
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+}
+
 function canDropToColumn(orderStatus, columnKey) {
   if (columnKey === 'cooking') {
     return orderStatus === 'PLACED' || orderStatus === 'ACCEPTED';
@@ -223,22 +287,29 @@ function OwnerOrderBoard({
               </div>
             )}
 
-          {onOpenChat && (
-            <div style={{ marginBottom: '6px' }}>
+          <div className="rail-card__utility-row">
+            {onOpenChat && (
               <button
                 type="button"
                 className="rail-btn-secondary"
                 onClick={() => onOpenChat(o)}
               >
-                Chat with customer
+                Chat
                 {unreadByOrder[o.id] > 0 && (
                   <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
                     {unreadByOrder[o.id]}
                   </span>
                 )}
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              className="rail-btn-secondary"
+              onClick={() => printKitchenTicket(cafe?.name, o, todayKey)}
+            >
+              Print ticket
+            </button>
+          </div>
 
           {columnKey === 'new' && (
             <div className="rail-card__actions">
