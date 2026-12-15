@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import cafeApi from '../../api/cafe.api';
-import CafeScene3D from './CafeScene3D.jsx';
 import {
   CAFE_THEMES,
   SKY_MOODS,
@@ -8,6 +7,8 @@ import {
   PRO_DECORATION_TYPES,
   getDecorationMeta,
 } from '../../utils/cafe3d/sceneCatalog';
+
+const CafeScene3D = lazy(() => import('./CafeScene3D.jsx'));
 
 const AWNING_SWATCHES = ['#C84B31', '#1B4D3E', '#D97706', '#2563EB', '#7C3AED', '#B91C1C'];
 const PROP_COLOR_SWATCHES = ['#F59E0B', '#FF3B6B', '#06B6D4', '#8B5CF6', '#10B981', '#EC4899'];
@@ -207,16 +208,24 @@ function CafeDecoratorStudio({ cafe, planTier = 'FREE', onSaved, onGoToSubscript
               </span>
             </div>
 
-            <CafeScene3D
-              cafeName={cafe.name}
-              awningColor={cafe.awningColor}
-              sceneConfig={draft}
-              height={430}
-              interactive={!isFree}
-              selectedId={selectedId}
-              onSelectDecoration={setSelectedId}
-              onMoveDecoration={handleMoveDecoration}
-            />
+            <Suspense
+              fallback={
+                <div className="lazy-scene-skeleton" style={{ height: 430 }}>
+                  Loading 3D Café Studio…
+                </div>
+              }
+            >
+              <CafeScene3D
+                cafeName={cafe.name}
+                awningColor={cafe.awningColor}
+                sceneConfig={draft}
+                height={430}
+                interactive={!isFree}
+                selectedId={selectedId}
+                onSelectDecoration={setSelectedId}
+                onMoveDecoration={handleMoveDecoration}
+              />
+            </Suspense>
 
             <div className="decorator-studio__savebar">
               <label className="studio-toggle">
