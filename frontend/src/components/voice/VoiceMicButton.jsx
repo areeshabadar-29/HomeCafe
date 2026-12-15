@@ -43,10 +43,13 @@ function VoiceMicButton({
   const isSupported = Boolean(getSpeechRecognitionCtor());
   const [language, setLanguage] = useState(isUrdu ? 'ur-PK' : 'en-US');
   const [listening, setListening] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
   const [showFallback, setShowFallback] = useState(!isSupported);
   const [manualText, setManualText] = useState('');
   const [speechError, setSpeechError] = useState('');
   const recognitionRef = useRef(null);
+  const latestHeardRef = useRef('');
+  const submittedFinalRef = useRef(false);
 
   useEffect(() => {
     setLanguage(isUrdu ? 'ur-PK' : 'en-US');
@@ -71,35 +74,65 @@ function VoiceMicButton({
     }
 
     setSpeechError('');
+    setLiveTranscript('');
+    latestHeardRef.current = '';
+    submittedFinalRef.current = false;
     try {
       const recognition = new Ctor();
       recognition.lang = language;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => setListening(true);
       recognition.onend = () => {
         setListening(false);
         recognitionRef.current = null;
+        if (!submittedFinalRef.current && latestHeardRef.current.trim()) {
+          submittedFinalRef.current = true;
+          const fallbackHeard = latestHeardRef.current.trim();
+          setManualText(fallbackHeard);
+          onTranscript?.({ transcript: fallbackHeard, language });
+        }
+        setLiveTranscript('');
       };
       recognition.onerror = (event) => {
         setListening(false);
         recognitionRef.current = null;
-        if (event.error === 'not-allowed') {
+        setLiveTranscript('');
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
           setSpeechError(t('voiceErrDenied'));
           setShowFallback(true);
         } else if (event.error === 'no-speech') {
           setSpeechError(t('voiceErrNoSpeech'));
+          setShowFallback(true);
+        } else if (event.error === 'audio-capture') {
+          setSpeechError('No microphone detected on this device. Please type your command below.');
+          setShowFallback(true);
+        } else if (event.error === 'network') {
+          setSpeechError('Browser voice service had a network error. Type your command below instead.');
+          setShowFallback(true);
         } else {
           setSpeechError(t('voiceErrGeneral'));
           setShowFallback(true);
         }
       };
       recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        if (transcript) {
-          setManualText(transcript);
-          onTranscript?.({ transcript, language });
+        let combined = '';
+        let hasFinal = false;
+        for (let i = 0; i < event.results.length; i++) {
+          const chunk = event.results[i]?.[0]?.transcript || '';
+          combined += chunk;
+          if (event.results[i].isFinal) hasFinal = true;
+        }
+        const trimmed = combined.trim();
+        if (trimmed) {
+          latestHeardRef.current = trimmed;
+          setLiveTranscript(trimmed);
+          setManualText(trimmed);
+          if (hasFinal && !submittedFinalRef.current) {
+            submittedFinalRef.current = true;
+            onTranscript?.({ transcript: trimmed, language });
+          }
         }
       };
 
@@ -177,6 +210,12 @@ function VoiceMicButton({
           </button>
         )}
       </div>
+
+      {listening && (
+        <p role="status" className="cafe-card__meta" style={{ marginTop: '6px', fontWeight: 600 }}>
+          {liveTranscript ? `Hearing: “${liveTranscript}”` : 'Listening… speak clearly into your mic.'}
+        </p>
+      )}
 
       {speechError && (
         <p role="status" className="form-error" style={{ marginTop: '6px' }}>
