@@ -49,7 +49,7 @@ const PLAN_CATALOG = Object.freeze({
     features: [
       'Unlimited monthly orders',
       '3D Animated Café storefront wallpaper',
-      'Hang lanterns, plants & up to 6 decorations',
+      'Vintage street lamps, lanterns, fairy lights, chalkboard & up to 6 props',
       'Live Order Rail & stock manager',
     ],
   },
