@@ -1,12 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
 import useAuth from '../hooks/useAuth';
 import useCart from '../hooks/useCart';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
-import CafeScene3D from '../components/cafe/CafeScene3D.jsx';
 import StarRating from '../components/common/StarRating.jsx';
+
+const CafeScene3D = lazy(() => import('../components/cafe/CafeScene3D.jsx'));
 import { formatCurrency, formatDate } from '../utils/format';
 import {
   getLocalDateKey,
@@ -258,13 +259,21 @@ function CafeProfilePage() {
                 </button>
               </div>
             </div>
-            <CafeScene3D
-              cafeName={cafe.name}
-              awningColor={awningColor}
-              sceneConfig={cafe.scene}
-              height={430}
-              onMenuClick={() => setShowMenuModal(true)}
-            />
+            <Suspense
+              fallback={
+                <div className="lazy-scene-skeleton" style={{ height: 430 }}>
+                  Loading 3D café scene…
+                </div>
+              }
+            >
+              <CafeScene3D
+                cafeName={cafe.name}
+                awningColor={awningColor}
+                sceneConfig={cafe.scene}
+                height={430}
+                onMenuClick={() => setShowMenuModal(true)}
+              />
+            </Suspense>
           </div>
         ) : (
           <>
