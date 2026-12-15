@@ -26,7 +26,13 @@ function PublicFoodCard({
   });
 
   const normalized = normalizeCustomizations(selected, options);
-  const livePrice = Math.round((Number(food.price) + normalized.extrasTotal) * 100) / 100;
+  const baseUnitPrice = food.isSurplusActive
+    ? Number(food.effectivePrice ?? food.price)
+    : Number(food.price);
+  const livePrice = Math.round((baseUnitPrice + normalized.extrasTotal) * 100) / 100;
+  const originalLivePrice = food.isSurplusActive
+    ? Math.round((Number(food.originalPrice ?? food.price) + normalized.extrasTotal) * 100) / 100
+    : null;
   const itemKey = getCustomizationKey(food.id, normalized.payload);
 
   const soldOut = food.availableQuantity === 0;
@@ -57,11 +63,15 @@ function PublicFoodCard({
             </div>
           )}
         </Link>
-        {soldOut && (
+        {soldOut ? (
           <span className="sold-out-badge" role="status">
             Sold out
           </span>
-        )}
+        ) : food.isSurplusActive ? (
+          <span className="surplus-image-badge" role="status">
+            −{food.surplusDiscountPercent}% Surplus
+          </span>
+        ) : null}
       </div>
 
       <div className="food-card__body">
@@ -69,9 +79,20 @@ function PublicFoodCard({
           <Link to={`/foods/${food.id}`} className="food-card__title-link">
             <h3>{food.name}</h3>
           </Link>
-          <strong className="tabular-nums food-card__live-price">
-            {formatCurrency(livePrice)}
-          </strong>
+          <div className="food-card__price-group">
+            {originalLivePrice && (
+              <span className="food-card__price-strike tabular-nums">
+                {formatCurrency(originalLivePrice)}
+              </span>
+            )}
+            <strong
+              className={`tabular-nums food-card__live-price ${
+                food.isSurplusActive ? 'food-card__price-surplus' : ''
+              }`}
+            >
+              {formatCurrency(livePrice)}
+            </strong>
+          </div>
         </header>
 
         <div className="stock-meter">
