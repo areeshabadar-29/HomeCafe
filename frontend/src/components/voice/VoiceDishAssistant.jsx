@@ -13,13 +13,17 @@ function speakConfirmation(text) {
   }
 }
 
+const OPEN_ADD_DISH_RE =
+  /^(?:please\s+)?(?:open\s+|click\s+|press\s+)?(?:add|create|new)\s+(?:a\s+)?(?:new\s+)?(?:dish|item|food)(?:\s+form|\s+button)?$|^(?:dish\s+add\s+karo|nai\s+dish\s+add\s+karo|nayi\s+dish|dish\s+shamil\s+karo)$/i;
+
 /**
  * Voice-to-Dish helper:
+ * - Saying "add dish" opens the Add Dish form with live "start typing" / "stop writing" dictation.
  * - Normal mode: opens an editable preview form before saving.
  * - Hands-Free mode: stays listening continuously and automatically adds
  *   dishes to your menu as soon as you speak a name and price.
  */
-function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
+function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish, onOpenAddDishForm }) {
   const [handsFree, setHandsFree] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState('');
@@ -27,6 +31,16 @@ function VoiceDishAssistant({ categories = [], cafeDefaults, onSaveDish }) {
   const [preview, setPreview] = useState(null); // { dish, transcript, provider, key }
 
   async function handleTranscript({ transcript, language }) {
+    const cleaned = String(transcript || '').trim();
+    if (OPEN_ADD_DISH_RE.test(cleaned) && onOpenAddDishForm) {
+      setError('');
+      setPreview(null);
+      setNotice('Opening Add Dish form… Say "start typing" to dictate and "stop writing" to stop.');
+      speakConfirmation('Opening Add Dish form. Say start typing to write.');
+      onOpenAddDishForm();
+      return;
+    }
+
     setParsing(true);
     setError('');
     setNotice('');
