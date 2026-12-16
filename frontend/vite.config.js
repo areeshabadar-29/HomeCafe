@@ -89,17 +89,18 @@ export default defineConfig({
     port: 3001,
     allowedHosts: true,
     // Proxies /api/*, /uploads/*, and /socket.io/* to the backend during standalone Vite dev.
+    // Use 127.0.0.1 explicitly so Windows IPv6 ::1 listeners from other apps on port 3000 don't hijack requests.
     proxy: {
       '/api': {
-        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
       '/uploads': {
-        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
       '/socket.io': {
-        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:3000',
         ws: true,
         changeOrigin: true,
       },
