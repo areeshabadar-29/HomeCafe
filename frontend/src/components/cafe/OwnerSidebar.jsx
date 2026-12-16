@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useOwnerSidebar } from '../../context/OwnerSidebarContext.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function NavIcon({ name }) {
   const props = {
@@ -92,9 +93,10 @@ function OwnerSidebar({
   onUpgradeClick,
 }) {
   const { mobileOpen, closeMobile, collapsed, toggleCollapsed } = useOwnerSidebar();
+  const { t } = useLanguage();
 
   const isPublished = Boolean(cafe?.isActive && cafe?.status === 'APPROVED');
-  const statusLabel = isPublished ? 'Published' : 'Draft';
+  const statusLabel = isPublished ? t('ownerPublished') : t('ownerPaused');
 
   const used = Number(usage?.usedThisMonth ?? 0);
   const limit = usage?.limit;
@@ -107,7 +109,7 @@ function OwnerSidebar({
     {
       key: 'rail',
       to: '/owner/orders',
-      label: 'Order rail',
+      label: t('ownerOrders'),
       icon: 'receipt',
       badge: newOrdersCount > 0 ? String(newOrdersCount) : '0',
       badgeTone: newOrdersCount > 0 ? 'accent' : 'neutral',
@@ -115,25 +117,25 @@ function OwnerSidebar({
     {
       key: 'menu',
       to: '/owner/menu',
-      label: 'Daily menu & popup note',
+      label: t('ownerMenu'),
       icon: 'utensils',
     },
     {
       key: 'studio',
       to: '/owner/studio',
-      label: '3D Café Studio',
+      label: t('ownerStudio'),
       icon: 'cube',
     },
     {
       key: 'analytics',
       to: '/owner/analytics',
-      label: 'Analytics & promos',
+      label: t('ownerAnalytics'),
       icon: 'chart',
     },
     {
       key: 'reviews',
       to: '/owner/reviews',
-      label: 'Reviews & share',
+      label: t('ownerReviews'),
       icon: 'star',
       badge: String(reviewCount),
       badgeTone: 'neutral',
@@ -141,7 +143,7 @@ function OwnerSidebar({
     {
       key: 'subscription',
       to: '/owner/subscription',
-      label: 'Subscription',
+      label: t('ownerPlan'),
       icon: 'card',
       badge: formatPlanLabel(planTier),
       badgeTone: planTier === 'FREE' ? 'neutral' : 'forest',
@@ -149,7 +151,7 @@ function OwnerSidebar({
     {
       key: 'settings',
       to: '/owner/settings',
-      label: 'Settings',
+      label: t('ownerSettings'),
       icon: 'gear',
     },
   ];

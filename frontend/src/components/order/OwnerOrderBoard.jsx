@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/format';
 import { formatCustomizationSummary, getLocalDateKey } from '../../utils/storefront';
+import {
+  formatPaymentMethod,
+  formatPaymentStatus,
+  getPaymentStatusTone,
+} from '../../utils/savedDetails';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function formatClock(iso) {
   if (!iso) return '';
@@ -21,6 +27,70 @@ function formatOrderSchedule(order, todayKey) {
     parts.push(order.deliverySlot);
   }
   return parts.join(' · ');
+}
+
+function escapeHtml(raw) {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function printKitchenTicket(cafeName, order, todayKey) {
+  const win = window.open('', '_blank', 'width=380,height=600');
+  if (!win) return;
+
+  const itemsHtml = (order.items || [])
+    .map((item) => {
+      const custom = formatCustomizationSummary(item.customizations);
+      return `<tr>
+        <td style="padding:4px 0;vertical-align:top;"><strong>${Number(item.quantity)}×</strong> ${escapeHtml(
+        item.name || 'Dish'
+      )}${custom ? `<div style="font-size:11px;color:#444;">${escapeHtml(custom)}</div>` : ''}</td>
+        <td style="padding:4px 0;text-align:right;white-space:nowrap;">${escapeHtml(
+          formatCurrency(item.lineTotal ?? Number(item.unitPrice || 0) * Number(item.quantity || 1))
+        )}</td>
+      </tr>`;
+    })
+    .join('');
+
+  win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Kitchen Ticket #${escapeHtml(order.orderNumber)}</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 16px; color: #111; max-width: 320px; }
+    h1 { font-size: 16px; margin: 0 0 4px; text-transform: uppercase; }
+    p { margin: 3px 0; font-size: 12px; }
+    hr { border: none; border-top: 1px dashed #666; margin: 10px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .total { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(cafeName || 'HomeCafe Kitchen')}</h1>
+  <p><strong>ORDER #${escapeHtml(order.orderNumber)}</strong> · ${escapeHtml(formatClock(order.createdAt))}</p>
+  <p>Customer: ${escapeHtml(order.customer?.name || 'Customer')}</p>
+  <p>${escapeHtml(formatOrderSchedule(order, todayKey))}</p>
+  ${
+    order.fulfillmentType === 'DELIVERY' && order.deliveryAddress
+      ? `<p>Address: ${escapeHtml(order.deliveryAddress)}</p>`
+      : ''
+  }
+  ${order.notes ? `<p><strong>Note:</strong> ${escapeHtml(order.notes)}</p>` : ''}
+  <hr />
+  <table><tbody>${itemsHtml}</tbody></table>
+  <hr />
+  <div class="total"><span>TOTAL</span><span>${escapeHtml(formatCurrency(order.total))}</span></div>
+  <p style="margin-top:6px;">Payment: ${escapeHtml(formatPaymentMethod(order.paymentMethod))} (${escapeHtml(
+    formatPaymentStatus(order.paymentStatus, order.paymentMethod)
+  )})</p>
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
 }
 
 function canDropToColumn(orderStatus, columnKey) {
@@ -45,10 +115,16 @@ const COLUMN_TARGET_STATUS = {
 function OwnerOrderBoard({
   cafe,
   orders,
+  drivers = [],
+  unreadByOrder = {},
   analytics,
   planName,
   busyId,
   onTransitionOrder,
+  onConfirmPayment,
+  onAssignDriver,
+  onRespondProposedFee,
+  onOpenChat,
   onRefresh,
   onOpenSubscription,
   onTogglePauseOrders,
@@ -65,12 +141,18 @@ function OwnerOrderBoard({
   const [dragOrderStatus, setDragOrderStatus] = useState(null);
   const [hoverCol, setHoverCol] = useState(null);
   const [dragHint, setDragHint] = useState('');
+  const [selectedDriverByOrder, setSelectedDriverByOrder] = useState({});
+  const { t } = useLanguage();
 
   const todayKey = getLocalDateKey();
 
+  const assignableDrivers = drivers.filter((d) => d.approvedForThisCafe);
+
   const newOrders = orders.filter((o) => o.status === 'PLACED' || o.status === 'ACCEPTED');
   const cookingOrders = orders.filter((o) => o.status === 'COOKING');
-  const readyOrders = orders.filter((o) => o.status === 'READY');
+  const readyOrders = orders.filter(
+    (o) => o.status === 'READY' || o.status === 'ASSIGNED' || o.status === 'PICKED_UP'
+  );
   const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
   const closedOrders = orders.filter(
     (o) => o.status === 'REJECTED' || o.status === 'CANCELLED'
@@ -176,7 +258,58 @@ function OwnerOrderBoard({
           )}
           {o.notes && <p className="rail-card__note">Note: {o.notes}</p>}
 
-          <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+          <div className="rail-card__payment-row">
+            <p className="rail-card__total tabular-nums">{formatCurrency(o.total)}</p>
+            <span
+              className={`payment-status-pill payment-status-pill--${getPaymentStatusTone(
+                o.paymentStatus
+              )}`}
+            >
+              {formatPaymentMethod(o.paymentMethod)} ·{' '}
+              {formatPaymentStatus(o.paymentStatus, o.paymentMethod)}
+            </span>
+          </div>
+
+          {onConfirmPayment &&
+            o.paymentMethod === 'CASH_ON_DELIVERY' &&
+            String(o.paymentStatus || 'PENDING').toUpperCase() !== 'PAID' &&
+            o.status !== 'CANCELLED' &&
+            o.status !== 'REJECTED' && (
+              <div style={{ marginBottom: '6px' }}>
+                <button
+                  type="button"
+                  className="rail-btn-secondary"
+                  disabled={busyId === o.id}
+                  onClick={() => onConfirmPayment(o.id)}
+                >
+                  {busyId === o.id ? 'Updating…' : 'Mark cash paid'}
+                </button>
+              </div>
+            )}
+
+          <div className="rail-card__utility-row">
+            {onOpenChat && (
+              <button
+                type="button"
+                className="rail-btn-secondary"
+                onClick={() => onOpenChat(o)}
+              >
+                Chat
+                {unreadByOrder[o.id] > 0 && (
+                  <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
+                    {unreadByOrder[o.id]}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="rail-btn-secondary"
+              onClick={() => printKitchenTicket(cafe?.name, o, todayKey)}
+            >
+              Print ticket
+            </button>
+          </div>
 
           {columnKey === 'new' && (
             <div className="rail-card__actions">
@@ -217,21 +350,91 @@ function OwnerOrderBoard({
                 disabled={busyId === o.id}
                 onClick={() => onTransitionOrder(o.id, 'READY')}
               >
-                Mark ready
+                {busyId === o.id ? 'Updating…' : 'Mark ready'}
               </button>
             </div>
           )}
 
           {columnKey === 'ready' && (
-            <div className="rail-card__actions">
-              <button
-                type="button"
-                className="rail-btn-primary"
-                disabled={busyId === o.id}
-                onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
-              >
-                Mark delivered
-              </button>
+            <div className="rail-card__actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              {o.delivery?.driver ? (
+                <div className="rail-driver-box">
+                  <strong>
+                    Driver: {o.delivery.driver.name} ({o.status === 'PICKED_UP' ? 'Picked up' : 'Assigned'})
+                  </strong>
+                  <small>
+                    {o.delivery.driver.vehicleType} · {o.delivery.driver.plateNumber}
+                  </small>
+                  {o.delivery.feeStatus === 'PROPOSED' && o.delivery.proposedFee != null && onRespondProposedFee && (
+                    <div style={{ marginTop: '6px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <small style={{ width: '100%' }}>
+                        Proposed fee: {formatCurrency(o.delivery.proposedFee)}
+                      </small>
+                      <button
+                        type="button"
+                        className="rail-btn-primary"
+                        disabled={busyId === o.id}
+                        onClick={() => onRespondProposedFee(o.id, 'ACCEPT')}
+                      >
+                        Accept fee
+                      </button>
+                      <button
+                        type="button"
+                        className="rail-btn-secondary"
+                        disabled={busyId === o.id}
+                        onClick={() => onRespondProposedFee(o.id, 'REJECT')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {o.fulfillmentType === 'DELIVERY' && onAssignDriver && (
+                    <div className="rail-assign-row">
+                      <select
+                        aria-label={`Select driver for order ${o.orderNumber}`}
+                        value={selectedDriverByOrder[o.id] || ''}
+                        onChange={(e) =>
+                          setSelectedDriverByOrder((prev) => ({
+                            ...prev,
+                            [o.id]: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">
+                          {assignableDrivers.length > 0
+                            ? 'Pick approved driver…'
+                            : 'No approved drivers yet'}
+                        </option>
+                        {assignableDrivers.map((d) => (
+                          <option key={d.userId} value={d.userId}>
+                            {d.name} ({d.vehicleType}
+                            {d.isOnline ? ' · Online' : ' · Offline'})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="rail-btn-secondary"
+                        disabled={busyId === o.id || !selectedDriverByOrder[o.id]}
+                        onClick={() => onAssignDriver(o.id, selectedDriverByOrder[o.id])}
+                      >
+                        Assign driver
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="rail-btn-primary"
+                    disabled={busyId === o.id}
+                    onClick={() => onTransitionOrder(o.id, 'DELIVERED')}
+                  >
+                    {busyId === o.id ? 'Updating…' : 'Mark delivered'}
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -242,7 +445,7 @@ function OwnerOrderBoard({
   const columns = [
     { key: 'new', title: 'New', items: newOrders, emptyText: 'No incoming orders' },
     { key: 'cooking', title: 'Cooking', items: cookingOrders, emptyText: 'Nothing on the stove' },
-    { key: 'ready', title: 'Ready', items: readyOrders, emptyText: 'No orders waiting' },
+    { key: 'ready', title: 'Ready / Out', items: readyOrders, emptyText: 'No orders waiting' },
     {
       key: 'delivered',
       title: 'Delivered',
@@ -255,9 +458,11 @@ function OwnerOrderBoard({
     <section className={`order-rail ${flashActive ? 'order-rail--flash' : ''}`}>
       <div className="order-rail__header">
         <div>
-          <h2>Order board</h2>
+          <h2>{t('ownerOrders')}</h2>
           <p>
-            {cafe.name} · Drag tickets across columns or tap buttons · Polls every 5s
+            {cafe.name}
+            {cafe.autoAcceptOrders ? ' · Auto-accept ON' : ''}
+            {cafe.dailyOrderLimit ? ` · Daily limit: ${cafe.dailyOrderLimit}` : ''}
           </p>
         </div>
 
@@ -273,7 +478,7 @@ function OwnerOrderBoard({
             <span className="kitchen-switch__track" aria-hidden="true">
               <span className="kitchen-switch__thumb" />
             </span>
-            <span>{cafe.isActive ? 'Pause all orders' : 'All orders paused'}</span>
+            <span>{cafe.isActive ? t('ownerPauseBtn') : t('ownerResumeBtn')}</span>
           </button>
 
           <button
@@ -282,16 +487,16 @@ function OwnerOrderBoard({
             className="rail-refresh-btn"
             onClick={onToggleSound}
           >
-            {soundEnabled ? 'Bell: On' : 'Bell: Muted'}
+            🔔 {soundEnabled ? t('ownerSoundOn') : t('ownerSoundOff')}
           </button>
 
           <button
             type="button"
             className="rail-refresh-btn"
             onClick={onTestSound}
-            title="Play a test kitchen bell"
+            title={t('ownerTestBell')}
           >
-            Test bell
+            🔊 {t('ownerTestBell')}
           </button>
 
           <div className="rail-stat">

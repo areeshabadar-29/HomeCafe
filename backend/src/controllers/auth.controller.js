@@ -59,6 +59,29 @@ const me = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Current user', { user });
 });
 
+const updatePreferences = asyncHandler(async (req, res) => {
+  const user = await authService.updatePreferences(req.user.id, req.body);
+  sendSuccess(res, 200, 'Preferences updated', { user });
+});
+
+const forgotPassword = asyncHandler(async (req, res) => {
+  const result = await authService.requestPasswordReset(req.body);
+  sendSuccess(
+    res,
+    200,
+    'If an account exists for this email, password reset instructions have been prepared.',
+    result
+  );
+});
+
+const resetPassword = asyncHandler(async (req, res) => {
+  await authService.resetPassword(req.body);
+  clearRefreshCookie(req, res);
+  sendSuccess(res, 200, 'Password updated. You can now sign in with your new password.', {
+    reset: true,
+  });
+});
+
 const superAdminStatus = asyncHandler(async (req, res) => {
   const status = await authService.getSuperAdminBootstrapStatus();
   sendSuccess(res, 200, 'Super Admin status', status);
@@ -76,6 +99,9 @@ module.exports = {
   refresh,
   logout,
   me,
+  updatePreferences,
+  forgotPassword,
+  resetPassword,
   superAdminStatus,
   claimSuperAdmin,
 };

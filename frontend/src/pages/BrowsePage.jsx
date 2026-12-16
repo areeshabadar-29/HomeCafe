@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import discoveryApi from '../api/discovery.api';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useLocationPrefs from '../hooks/useLocationPrefs';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
@@ -15,18 +17,23 @@ const EMPTY_FILTERS = {
   supportsDelivery: false,
   supportsPickup: false,
   availableOnly: false,
+  surplusOnly: false,
 };
 
 function BrowsePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { location } = useLocationPrefs();
+  const { lang } = useLanguage();
 
   const [mode, setMode] = useState(searchParams.get('mode') === 'dishes' ? 'dishes' : 'cafes');
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
   const [filters, setFilters] = useState({
     ...EMPTY_FILTERS,
     categoryName: searchParams.get('categoryName') || '',
+    maxPrice: searchParams.get('maxPrice') || '',
+    surplusOnly: searchParams.get('surplusOnly') === 'true',
   });
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get('categoryName')));
   const [page, setPage] = useState(1);
 
   const [results, setResults] = useState([]);
@@ -62,18 +69,21 @@ function BrowsePage() {
         setResults(data.cafes);
         setPagination(data.pagination);
       } else {
-        const data = await discoveryApi.searchFoods(query);
+        const data = await discoveryApi.searchFoods({
+          ...query,
+          surplusOnly: filters.surplusOnly,
+        });
         setResults(data.foods);
         setPagination(data.pagination);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load results.');
+      setError(getFriendlyError(err, lang));
       setResults([]);
       setPagination(null);
     } finally {
       setLoading(false);
     }
-  }, [mode, debouncedSearch, filters, page, location.lat, location.lng, location.radiusKm]);
+  }, [mode, debouncedSearch, filters, page, location.lat, location.lng, location.radiusKm, lang]);
 
   useEffect(() => {
     load();
@@ -84,8 +94,10 @@ function BrowsePage() {
     if (debouncedSearch) next.search = debouncedSearch;
     if (mode !== 'cafes') next.mode = mode;
     if (filters.categoryName) next.categoryName = filters.categoryName;
+    if (filters.maxPrice) next.maxPrice = filters.maxPrice;
+    if (filters.surplusOnly && mode === 'dishes') next.surplusOnly = 'true';
     setSearchParams(next, { replace: true });
-  }, [debouncedSearch, mode, filters.categoryName, setSearchParams]);
+  }, [debouncedSearch, mode, filters.categoryName, filters.maxPrice, filters.surplusOnly, setSearchParams]);
 
   function updateFilter(name, value) {
     setFilters((prev) => ({ ...prev, [name]: value }));
@@ -103,20 +115,40 @@ function BrowsePage() {
     setPage(1);
   }
 
+  const advancedFilterCount =
+    (filters.categoryName ? 1 : 0) +
+    (filters.minPrice ? 1 : 0) +
+    (filters.maxPrice ? 1 : 0);
+
   const hasActiveFilters =
-    searchInput ||
-    filters.categoryName ||
-    filters.minPrice ||
-    filters.maxPrice ||
+    Boolean(searchInput) ||
+    advancedFilterCount > 0 ||
     filters.supportsDelivery ||
     filters.supportsPickup ||
-    filters.availableOnly;
+    filters.availableOnly ||
+    filters.surplusOnly;
+
+  function toggleBudgetCap(capString) {
+    const isSame = filters.maxPrice === capString;
+    if (!isSame && mode !== 'dishes') {
+      setMode('dishes');
+    }
+    updateFilter('maxPrice', isSame ? '' : capString);
+  }
+
+  function toggleSurplusOnly() {
+    const next = !filters.surplusOnly;
+    if (next && mode !== 'dishes') {
+      setMode('dishes');
+    }
+    updateFilter('surplusOnly', next);
+  }
 
   return (
     <div className="container storefront">
       {mode === 'cafes' && <LocationBar compact />}
 
-      <div className="section-header" style={{ marginTop: '1rem' }}>
+      <div className="section-header" style={{ marginTop: '0.85rem' }}>
         <h1>Discover home kitchens</h1>
         <div className="mode-toggle" role="tablist">
           <button
@@ -140,32 +172,132 @@ function BrowsePage() {
         </div>
       </div>
 
-      <div className="search-bar">
-        <label htmlFor="search" className="visually-hidden">
-          Search
-        </label>
-        <input
-          id="search"
-          type="search"
-          placeholder={
-            mode === 'cafes'
-              ? 'Search kitchens, owners, cuisines, or neighborhood…'
-              : 'Search dishes or ingredients…'
-          }
-          value={searchInput}
-          onChange={(e) => {
-            setSearchInput(e.target.value);
-            setPage(1);
-          }}
-        />
+      {/* Compact single-row Search + Collapsible Filters trigger */}
+      <div className="browse-toolbar">
+        <div className="browse-toolbar__search">
+          <label htmlFor="search" className="visually-hidden">
+            Search
+          </label>
+          <input
+            id="search"
+            type="search"
+            placeholder={
+              mode === 'cafes'
+                ? 'Search kitchens, owners, cuisines, or neighborhood…'
+                : 'Search dishes or ingredients…'
+            }
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        <button
+          type="button"
+          aria-expanded={filtersOpen}
+          className={`browse-filter-trigger ${
+            filtersOpen || advancedFilterCount > 0 ? 'browse-filter-trigger--active' : ''
+          }`}
+          onClick={() => setFiltersOpen((prev) => !prev)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="7" y1="12" x2="17" y2="12" />
+            <line x1="10" y1="18" x2="14" y2="18" />
+          </svg>
+          <span>Filters</span>
+          {advancedFilterCount > 0 && (
+            <span className="browse-filter-trigger__badge tabular-nums">{advancedFilterCount}</span>
+          )}
+        </button>
       </div>
 
-      <details className="filters" open>
-        <summary>Filters</summary>
+      {/* Modern toggle pill strip (replaces plain checkboxes) */}
+      <div className="browse-pill-bar" role="group" aria-label="Quick filters">
+        <button
+          type="button"
+          aria-pressed={filters.availableOnly}
+          className={`filter-pill ${filters.availableOnly ? 'filter-pill--active' : ''}`}
+          onClick={() => updateFilter('availableOnly', !filters.availableOnly)}
+        >
+          {filters.availableOnly ? '✓ ' : ''}In stock
+        </button>
 
-        <div className="filters__grid">
+        {mode === 'cafes' && (
+          <>
+            <button
+              type="button"
+              aria-pressed={filters.supportsDelivery}
+              className={`filter-pill ${filters.supportsDelivery ? 'filter-pill--active' : ''}`}
+              onClick={() => updateFilter('supportsDelivery', !filters.supportsDelivery)}
+            >
+              {filters.supportsDelivery ? '✓ ' : ''}Delivery
+            </button>
+            <button
+              type="button"
+              aria-pressed={filters.supportsPickup}
+              className={`filter-pill ${filters.supportsPickup ? 'filter-pill--active' : ''}`}
+              onClick={() => updateFilter('supportsPickup', !filters.supportsPickup)}
+            >
+              {filters.supportsPickup ? '✓ ' : ''}Pickup
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          aria-pressed={filters.surplusOnly}
+          className={`filter-pill ${filters.surplusOnly ? 'filter-pill--active' : ''}`}
+          onClick={toggleSurplusOnly}
+        >
+          {filters.surplusOnly ? '✓ ' : ''}Surplus deals
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={filters.maxPrice === '300'}
+          className={`filter-pill ${filters.maxPrice === '300' ? 'filter-pill--active' : ''}`}
+          onClick={() => toggleBudgetCap('300')}
+        >
+          {filters.maxPrice === '300' ? '✓ ' : ''}Under Rs 300
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={filters.maxPrice === '500'}
+          className={`filter-pill ${filters.maxPrice === '500' ? 'filter-pill--active' : ''}`}
+          onClick={() => toggleBudgetCap('500')}
+        >
+          {filters.maxPrice === '500' ? '✓ ' : ''}Under Rs 500
+        </button>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="filter-pill filter-pill--clear"
+            onClick={clearFilters}
+          >
+            ✕ Clear all
+          </button>
+        )}
+      </div>
+
+      {/* Collapsible compact Cuisine & Price panel */}
+      {filtersOpen && (
+        <div className="browse-advanced-bar" role="region" aria-label="Cuisine and price filters">
           <div>
-            <label htmlFor="filter-category">Category or cuisine</label>
+            <label htmlFor="filter-category">Cuisine</label>
             <input
               id="filter-category"
               value={filters.categoryName}
@@ -180,6 +312,7 @@ function BrowsePage() {
               id="filter-min"
               type="number"
               min="0"
+              placeholder="0"
               value={filters.minPrice}
               onChange={(e) => updateFilter('minPrice', e.target.value)}
             />
@@ -191,50 +324,13 @@ function BrowsePage() {
               id="filter-max"
               type="number"
               min="0"
+              placeholder="Any"
               value={filters.maxPrice}
               onChange={(e) => updateFilter('maxPrice', e.target.value)}
             />
           </div>
         </div>
-
-        <div className="filters__checks">
-          <label>
-            <input
-              type="checkbox"
-              checked={filters.availableOnly}
-              onChange={(e) => updateFilter('availableOnly', e.target.checked)}
-            />{' '}
-            In stock only
-          </label>
-
-          {mode === 'cafes' && (
-            <>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={filters.supportsDelivery}
-                  onChange={(e) => updateFilter('supportsDelivery', e.target.checked)}
-                />{' '}
-                Delivers
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={filters.supportsPickup}
-                  onChange={(e) => updateFilter('supportsPickup', e.target.checked)}
-                />{' '}
-                Pickup
-              </label>
-            </>
-          )}
-
-          {hasActiveFilters && (
-            <button type="button" className="button--secondary" onClick={clearFilters}>
-              Clear all
-            </button>
-          )}
-        </div>
-      </details>
+      )}
 
       {error && (
         <p role="alert" className="form-error">

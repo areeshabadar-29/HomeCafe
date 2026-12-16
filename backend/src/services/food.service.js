@@ -64,6 +64,36 @@ function serializeCustomizationConfig(input) {
   return hasAny ? JSON.stringify(parsed) : null;
 }
 
+function computeFoodPricing(food, now = new Date()) {
+  const originalPrice = food?.price != null ? Number(food.price) : null;
+  if (originalPrice === null) {
+    return {
+      originalPrice: null,
+      effectivePrice: null,
+      isSurplusActive: false,
+      surplusDiscountPercent: null,
+      surplusExpiresAt: null,
+    };
+  }
+
+  const pct = Number(food.surplusDiscountPercent || 0);
+  const expiresAt = food.surplusExpiresAt ? new Date(food.surplusExpiresAt) : null;
+  const isSurplusActive = Boolean(
+    pct >= 10 && pct <= 70 && expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt > now
+  );
+  const effectivePrice = isSurplusActive
+    ? Math.max(1, Math.round(originalPrice * (1 - pct / 100) * 100) / 100)
+    : originalPrice;
+
+  return {
+    originalPrice,
+    effectivePrice,
+    isSurplusActive,
+    surplusDiscountPercent: isSurplusActive ? pct : null,
+    surplusExpiresAt: isSurplusActive ? expiresAt : null,
+  };
+}
+
 function toPublicFood(food) {
   if (!food) return null;
   const availableQty = Number(food.availableQuantity ?? 0);
@@ -72,6 +102,7 @@ function toPublicFood(food) {
       ? Math.max(Number(food.dailyCapacity), availableQty)
       : Math.max(availableQty, 12);
   const customizationOptions = parseCustomizationConfig(food.customizationConfig);
+  const pricing = computeFoodPricing(food);
   return {
     id: food.id,
     cafeId: food.cafeId,
@@ -85,7 +116,12 @@ function toPublicFood(food) {
     ingredientList: parseIngredients(food.ingredients),
     // Prisma Decimal serialises to a string; hand the client a number so it
     // doesn't have to special-case money fields.
-    price: food.price != null ? Number(food.price) : null,
+    price: pricing.originalPrice,
+    originalPrice: pricing.originalPrice,
+    effectivePrice: pricing.effectivePrice,
+    isSurplusActive: pricing.isSurplusActive,
+    surplusDiscountPercent: pricing.surplusDiscountPercent,
+    surplusExpiresAt: pricing.surplusExpiresAt,
     preparationTimeMinutes: food.preparationTimeMinutes,
     availableQuantity: availableQty,
     dailyCapacity,
@@ -169,7 +205,19 @@ async function assertCategoryBelongsToCafe(cafeId, categoryId) {
 async function createFood(cafeId, data) {
   await assertCategoryBelongsToCafe(cafeId, data.categoryId);
 
-  const qty = Number(data.availableQuantity ?? 0);
+  const cafe = await prisma.cafe.findUnique({
+    where: { id: cafeId },
+    select: { defaultPrepTimeMinutes: true, defaultQuantity: true },
+  });
+
+  const resolvedPrepTime =
+    data.preparationTimeMinutes !== undefined
+      ? data.preparationTimeMinutes
+      : cafe?.defaultPrepTimeMinutes ?? null;
+  const qty =
+    data.availableQuantity !== undefined
+      ? Number(data.availableQuantity)
+      : Number(cafe?.defaultQuantity ?? 10);
   const dailyCapacity =
     data.dailyCapacity !== undefined ? Math.max(Number(data.dailyCapacity), qty) : qty;
   const serializedCustom = serializeCustomizationConfig(data.customizationConfig);
@@ -179,6 +227,8 @@ async function createFood(cafeId, data) {
       ...data,
       // cafeId always comes from the authenticated route, never the body.
       cafeId,
+      preparationTimeMinutes: resolvedPrepTime,
+      availableQuantity: qty,
       dailyCapacity,
       ...(serializedCustom !== undefined ? { customizationConfig: serializedCustom } : {}),
       ingredients: normalizeIngredients(data.ingredients),
@@ -259,6 +309,170 @@ async function setAvailableQuantity(cafeId, foodId, availableQuantity) {
 }
 
 /**
+ * One-tap daily toggle for saved menu-library dishes:
+ * - available=true: enables dish and restores plates to dailyCapacity (or cafe defaultQuantity / 10).
+ * - available=false: marks dish sold out (availableQuantity=0) while keeping it in the menu library.
+ */
+async function setAvailableToday(cafeId, foodId, available) {
+  const [existing, cafe] = await Promise.all([
+    getOwnedFood(cafeId, foodId),
+    prisma.cafe.findUnique({
+      where: { id: cafeId },
+      select: { defaultQuantity: true },
+    }),
+  ]);
+
+  if (!available) {
+    const food = await prisma.food.update({
+      where: { id: foodId },
+      data: { availableQuantity: 0 },
+      include: { category: { select: { name: true } } },
+    });
+    return toPublicFood(food);
+  }
+
+  const fallbackQty = Math.max(
+    1,
+    Number(existing.dailyCapacity || 0) || Number(cafe?.defaultQuantity || 0) || 10
+  );
+  const nextQty = Number(existing.availableQuantity || 0) > 0 ? existing.availableQuantity : fallbackQty;
+  const nextCap = Math.max(Number(existing.dailyCapacity || 0), nextQty);
+
+  const food = await prisma.food.update({
+    where: { id: foodId },
+    data: {
+      isEnabled: true,
+      availableQuantity: nextQty,
+      dailyCapacity: nextCap,
+    },
+    include: { category: { select: { name: true } } },
+  });
+  return toPublicFood(food);
+}
+
+/** Duplicates an owned dish inside the same café so owners can create variations in one tap. */
+async function duplicateFood(cafeId, foodId) {
+  const [existing, cafe] = await Promise.all([
+    getOwnedFood(cafeId, foodId),
+    prisma.cafe.findUnique({
+      where: { id: cafeId },
+      select: { defaultQuantity: true },
+    }),
+  ]);
+
+  const baseName = `${existing.name} (Copy)`.slice(0, 120);
+  const initialQty =
+    Number(existing.dailyCapacity || 0) ||
+    Number(existing.availableQuantity || 0) ||
+    Number(cafe?.defaultQuantity || 0) ||
+    10;
+
+  const cloned = await prisma.food.create({
+    data: {
+      cafeId,
+      categoryId: existing.categoryId,
+      name: baseName,
+      description: existing.description,
+      imageUrl: existing.imageUrl,
+      ingredients: existing.ingredients,
+      price: existing.price,
+      preparationTimeMinutes: existing.preparationTimeMinutes,
+      availableQuantity: initialQty,
+      dailyCapacity: initialQty,
+      customizationConfig: existing.customizationConfig,
+      isEnabled: true,
+    },
+    include: { category: { select: { name: true } } },
+  });
+
+  return toPublicFood(cloned);
+}
+
+/**
+ * Repeats yesterday's menu by restoring dishes ordered or updated yesterday to available today.
+ * If yesterday had no recorded activity, falls back to the most recent active dishes or library.
+ */
+async function repeatYesterdaysMenu(cafeId) {
+  const cafe = await prisma.cafe.findUnique({
+    where: { id: cafeId },
+    select: { defaultQuantity: true },
+  });
+  const defaultQty = Math.max(1, Number(cafe?.defaultQuantity || 0) || 10);
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+
+  const [allFoods, yesterdayOrderItems] = await Promise.all([
+    prisma.food.findMany({ where: { cafeId } }),
+    prisma.orderItem.findMany({
+      where: {
+        order: {
+          cafeId,
+          createdAt: { gte: yesterdayStart, lt: todayStart },
+        },
+      },
+      select: { foodId: true },
+    }),
+  ]);
+
+  if (allFoods.length === 0) {
+    return { restoredCount: 0, source: 'empty', foods: [] };
+  }
+
+  const yesterdayIds = new Set(yesterdayOrderItems.map((i) => i.foodId));
+  for (const f of allFoods) {
+    const updated = new Date(f.updatedAt);
+    if (f.isEnabled && updated >= yesterdayStart && updated < todayStart) {
+      yesterdayIds.add(f.id);
+    }
+  }
+
+  let targetFoods = allFoods.filter((f) => yesterdayIds.has(f.id));
+  let source = 'yesterday';
+
+  if (targetFoods.length === 0) {
+    const recentOrderItems = await prisma.orderItem.findMany({
+      where: { order: { cafeId, createdAt: { lt: todayStart } } },
+      orderBy: [{ order: { createdAt: 'desc' } }],
+      take: 30,
+      select: { foodId: true },
+    });
+    const recentIds = new Set(recentOrderItems.map((i) => i.foodId));
+    targetFoods = allFoods.filter((f) => recentIds.has(f.id));
+    source = 'recent_orders';
+  }
+
+  if (targetFoods.length === 0) {
+    targetFoods = allFoods.filter((f) => f.isEnabled);
+    if (targetFoods.length === 0) {
+      targetFoods = allFoods;
+    }
+    source = 'library';
+  }
+
+  const updates = targetFoods.map((f) => {
+    const restoreQty = Math.max(1, Number(f.dailyCapacity || 0) || defaultQty);
+    return prisma.food.update({
+      where: { id: f.id },
+      data: {
+        isEnabled: true,
+        availableQuantity: restoreQty,
+        dailyCapacity: Math.max(Number(f.dailyCapacity || 0), restoreQty),
+      },
+    });
+  });
+
+  if (updates.length > 0) {
+    await prisma.$transaction(updates);
+  }
+
+  const foods = await listFoodsForCafe(cafeId, { publicOnly: false });
+  return { restoredCount: targetFoods.length, source, foods };
+}
+
+/**
  * Kitchen start-of-day tool: restores availableQuantity back to each dish's
  * configured dailyCapacity (where dailyCapacity > 0).
  */
@@ -282,6 +496,22 @@ async function resetDailyStock(cafeId) {
   }
 
   return listFoodsForCafe(cafeId, { publicOnly: false });
+}
+
+async function setSurplusDeal(cafeId, foodId, { discountPercent, durationHours = 3 }) {
+  await getOwnedFood(cafeId, foodId);
+  const isClearing = Number(discountPercent) === 0;
+  const food = await prisma.food.update({
+    where: { id: foodId },
+    data: {
+      surplusDiscountPercent: isClearing ? null : Number(discountPercent),
+      surplusExpiresAt: isClearing
+        ? null
+        : new Date(Date.now() + Number(durationHours || 3) * 60 * 60 * 1000),
+    },
+    include: { category: { select: { name: true } } },
+  });
+  return toPublicFood(food);
 }
 
 /**
@@ -313,11 +543,16 @@ module.exports = {
   updateFood,
   setEnabledState,
   setAvailableQuantity,
+  setAvailableToday,
+  setSurplusDeal,
+  duplicateFood,
+  repeatYesterdaysMenu,
   resetDailyStock,
   deleteFood,
   getOwnedFood,
   parseIngredients,
   normalizeIngredients,
   parseCustomizationConfig,
+  computeFoodPricing,
   toPublicFood,
 };

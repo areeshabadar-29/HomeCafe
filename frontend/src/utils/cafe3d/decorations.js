@@ -3,14 +3,16 @@ import { createChalkboardTexture, createNeonSignTexture } from './textures';
 
 function buildHangingLantern(item, index) {
   const group = new THREE.Group();
-  const glowHex = item.color || '#F59E0B';
+  const defaultLanternPalette = ['#FF3B6B', '#06B6D4', '#A855F7', '#F97316', '#10B981'];
+  const glowHex = item.color || defaultLanternPalette[index % defaultLanternPalette.length];
   const cordMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.4, metalness: 0.8 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a448, roughness: 0.28, metalness: 0.82 });
   const paperMat = new THREE.MeshStandardMaterial({
     color: glowHex,
     emissive: new THREE.Color(glowHex),
-    emissiveIntensity: 1.15,
-    roughness: 0.35,
+    emissiveIntensity: 0.65,
+    roughness: 0.38,
+    toneMapped: false,
   });
 
   // Cord anchored at local origin top so swaying pivots cleanly from hook
@@ -25,17 +27,22 @@ function buildHangingLantern(item, index) {
   bulb.scale.set(1, 1.25, 1);
   bulb.position.y = -0.43;
 
+  // Decorative gold ribs around lantern body so color & shape pop clearly
+  const midRing = new THREE.Mesh(new THREE.TorusGeometry(0.162, 0.01, 8, 18), brassMat);
+  midRing.rotation.x = Math.PI / 2;
+  midRing.position.y = -0.43;
+
   const botCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.05, 14), brassMat);
   botCap.position.y = -0.6;
 
   const tassel = new THREE.Mesh(
-    new THREE.ConeGeometry(0.035, 0.12, 8),
-    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 })
+    new THREE.ConeGeometry(0.038, 0.13, 8),
+    new THREE.MeshStandardMaterial({ color: glowHex, roughness: 0.6 })
   );
   tassel.position.y = -0.68;
 
   const swayPivot = new THREE.Group();
-  swayPivot.add(cord, cap, bulb, botCap, tassel);
+  swayPivot.add(cord, cap, bulb, midRing, botCap, tassel);
   group.add(hook, swayPivot);
 
   return {
@@ -53,7 +60,6 @@ function buildHangingLantern(item, index) {
 
 function buildFairyLights(item, index) {
   const group = new THREE.Group();
-  const baseColor = item.color || '#FDE68A';
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-2.3, 0, 0),
     new THREE.Vector3(-1.15, -0.22, 0.06),
@@ -62,26 +68,60 @@ function buildFairyLights(item, index) {
     new THREE.Vector3(2.3, 0, 0),
   ]);
   const wire = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 24, 0.014, 6, false),
+    new THREE.TubeGeometry(curve, 24, 0.016, 6, false),
     new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 })
   );
   group.add(wire);
 
   const bulbMats = [];
-  const palette = [baseColor, '#FDBA74', '#FCA5A5', '#FEF08A'];
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8;
+  // Rich, festive multicolor bulb palette (toneMapped: false prevents whitewash!)
+  const palette = [
+    '#FF2E63', // vibrant crimson pink
+    '#FF9F1C', // warm tangerine orange
+    '#22C55E', // bright emerald green
+    '#06B6D4', // vivid turquoise cyan
+    '#A855F7', // royal violet
+    '#FACC15', // sunny gold
+    '#3B82F6', // electric cobalt blue
+    '#EC4899', // hot magenta
+    '#EF4444', // festive ruby red
+  ];
+  const socketMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5 });
+
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10;
     const pt = curve.getPoint(t);
     const col = palette[i % palette.length];
     const mat = new THREE.MeshStandardMaterial({
       color: col,
       emissive: new THREE.Color(col),
-      emissiveIntensity: 1.0,
-      roughness: 0.25,
+      emissiveIntensity: 0.95,
+      roughness: 0.22,
+      toneMapped: false,
     });
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), mat);
-    bulb.position.copy(pt).add(new THREE.Vector3(0, -0.05, 0));
+
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.04, 8), socketMat);
+    socket.position.copy(pt).add(new THREE.Vector3(0, -0.02, 0));
+    group.add(socket);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 12), mat);
+    bulb.position.copy(pt).add(new THREE.Vector3(0, -0.075, 0));
     group.add(bulb);
+
+    // Soft colored halo around each bulb so the festive colors stand out clearly
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.105, 10, 10),
+      new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    halo.position.copy(bulb.position);
+    group.add(halo);
+
     bulbMats.push(mat);
   }
 
@@ -93,11 +133,16 @@ function buildFairyLights(item, index) {
 
 function buildHangingFlowerBasket(item, index) {
   const group = new THREE.Group();
-  const flowerHex = item.color || '#EF4444';
+  const bloomColors = [
+    item.color || '#FF2E63',
+    '#FACC15',
+    '#A855F7',
+    '#FF7A00',
+    '#EC4899',
+  ];
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c3330, roughness: 0.4, metalness: 0.78 });
   const potMat = new THREE.MeshStandardMaterial({ color: 0xc26a45, roughness: 0.8 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4b7d44, roughness: 0.75 });
-  const flowerMat = new THREE.MeshStandardMaterial({ color: flowerHex, roughness: 0.55 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b7a3e, roughness: 0.75 });
 
   const pivot = new THREE.Group();
   for (let a = 0; a < 3; a++) {
@@ -119,7 +164,11 @@ function buildHangingFlowerBasket(item, index) {
     leaf.position.set(Math.cos(ang) * 0.14, -0.32, Math.sin(ang) * 0.14);
     pivot.add(leaf);
 
-    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), flowerMat);
+    const flowerMat = new THREE.MeshStandardMaterial({
+      color: bloomColors[i % bloomColors.length],
+      roughness: 0.45,
+    });
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), flowerMat);
     bloom.position.set(Math.cos(ang + 0.3) * 0.18, -0.28, Math.sin(ang + 0.3) * 0.18);
     pivot.add(bloom);
   }
@@ -236,14 +285,16 @@ function buildBistroTable(item, index) {
   };
 }
 
-function buildStreetLamp() {
+function buildStreetLamp(item = {}, index = 0) {
   const group = new THREE.Group();
+  const lampHex = item.color || '#F59E0B';
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x202c27, roughness: 0.35, metalness: 0.82 });
   const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: new THREE.Color(0xfbbf24),
-    emissiveIntensity: 1.4,
+    color: lampHex,
+    emissive: new THREE.Color(lampHex),
+    emissiveIntensity: 0.85,
     roughness: 0.2,
+    toneMapped: false,
   });
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.35, 12), ironMat);
@@ -253,11 +304,30 @@ function buildStreetLamp() {
   pole.castShadow = true;
   const lanternHead = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.3, 6), bulbMat);
   lanternHead.position.y = 2.68;
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 12, 12),
+    new THREE.MeshBasicMaterial({
+      color: lampHex,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  );
+  halo.position.y = 2.68;
   const roof = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 6), ironMat);
   roof.position.y = 2.9;
 
-  group.add(base, pole, lanternHead, roof);
-  return { group };
+  group.add(base, pole, lanternHead, halo, roof);
+  return {
+    group,
+    animated: {
+      kind: 'pulseGlow',
+      mat: bulbMat,
+      baseIntensity: 0.85,
+      seed: index * 1.15,
+    },
+  };
 }
 
 function buildNeonOpenSign(item, index, maxAnisotropy) {
@@ -454,7 +524,7 @@ export function buildDecorationProp(item, index, { isSelected = false, maxAnisot
       built = buildBistroTable(item, index);
       break;
     case 'STREET_LAMP':
-      built = buildStreetLamp();
+      built = buildStreetLamp(item, index);
       break;
     case 'NEON_OPEN_SIGN':
       built = buildNeonOpenSign(item, index, maxAnisotropy);
@@ -478,9 +548,11 @@ export function buildDecorationProp(item, index, { isSelected = false, maxAnisot
   built.group.position.set(item.x || 0, item.y || 0, item.z || 0);
   built.group.scale.setScalar(item.scale || 1);
   built.group.userData.decorationId = item.id;
+  built.group.userData.decorationType = item.type;
   built.group.traverse((child) => {
     if (child.isMesh) {
       child.userData.decorationId = item.id;
+      child.userData.decorationType = item.type;
     }
   });
 
@@ -504,11 +576,11 @@ export function updateAnimatedProps(animatedRefs, elapsed) {
       anim.target.rotation.z = Math.sin(elapsed * anim.speed + anim.seed) * anim.amplitude;
       anim.target.rotation.x = Math.cos(elapsed * (anim.speed * 0.7) + anim.seed) * (anim.amplitude * 0.45);
       if (anim.emissiveMat) {
-        anim.emissiveMat.emissiveIntensity = 1.05 + Math.sin(elapsed * 2.8 + anim.seed) * 0.25;
+        anim.emissiveMat.emissiveIntensity = 0.55 + Math.sin(elapsed * 2.8 + anim.seed) * 0.22;
       }
     } else if (anim.kind === 'twinkle') {
       anim.mats.forEach((m, idx) => {
-        m.emissiveIntensity = 0.75 + Math.sin(elapsed * 3.2 + idx * 0.8 + anim.seed) * 0.55;
+        m.emissiveIntensity = 0.72 + Math.sin(elapsed * 3.4 + idx * 0.85 + anim.seed) * 0.32;
       });
     } else if (anim.kind === 'steam') {
       anim.puffs.forEach((p, idx) => {

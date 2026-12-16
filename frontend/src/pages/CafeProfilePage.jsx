@@ -1,13 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
+import communityApi from '../api/community.api';
 import useAuth from '../hooks/useAuth';
 import useCart from '../hooks/useCart';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
-import CafeScene3D from '../components/cafe/CafeScene3D.jsx';
+import TiffinPassBanner from '../components/cafe/TiffinPassBanner.jsx';
 import StarRating from '../components/common/StarRating.jsx';
-import { formatDate } from '../utils/format';
+
+const CafeScene3D = lazy(() => import('../components/cafe/CafeScene3D.jsx'));
+import { formatCurrency, formatDate } from '../utils/format';
 import {
   getLocalDateKey,
   getUpcomingOrderDates,
@@ -27,8 +30,19 @@ function CafeProfilePage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [nowTick, setNowTick] = useState(() => new Date());
 
-  // Popup notice modal state
+  // Popup notice modal & 3D chalkboard menu modal state
   const [showPopupModal, setShowPopupModal] = useState(false);
+  const [showMenuModal, setShowMenuModal] = useState(false);
+  const menuSectionRef = useRef(null);
+
+  // Follow & Favorite community state
+  const [communityState, setCommunityState] = useState({
+    followerCount: 0,
+    favoriteCount: 0,
+    following: false,
+    favorited: false,
+  });
+  const [togglingCommunity, setTogglingCommunity] = useState(false);
 
   // Review form state
   const [reviewForm, setReviewForm] = useState({
@@ -76,8 +90,14 @@ function CafeProfilePage() {
           }
         }
 
-        const rev = await cafeApi.getCafeReviews(data.cafe.id);
-        if (!cancelled) setReviewsData(rev);
+        const [rev, comm] = await Promise.all([
+          cafeApi.getCafeReviews(data.cafe.id),
+          communityApi.getCafeCommunityState(data.cafe.id).catch(() => null),
+        ]);
+        if (!cancelled) {
+          setReviewsData(rev);
+          if (comm) setCommunityState(comm);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -108,6 +128,40 @@ function CafeProfilePage() {
     }, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  async function handleToggleFollow() {
+    if (!isAuthenticated || !profile?.cafe?.id) return;
+    setTogglingCommunity(true);
+    try {
+      const res = await communityApi.toggleFollow(profile.cafe.id);
+      setCommunityState((prev) => ({
+        ...prev,
+        following: res.following,
+        followerCount: res.followerCount,
+      }));
+    } catch {
+      // ignore transient error
+    } finally {
+      setTogglingCommunity(false);
+    }
+  }
+
+  async function handleToggleFavorite() {
+    if (!isAuthenticated || !profile?.cafe?.id) return;
+    setTogglingCommunity(true);
+    try {
+      const res = await communityApi.toggleFavorite(profile.cafe.id);
+      setCommunityState((prev) => ({
+        ...prev,
+        favorited: res.favorited,
+        favoriteCount: res.favoriteCount,
+      }));
+    } catch {
+      // ignore transient error
+    } finally {
+      setTogglingCommunity(false);
+    }
+  }
 
   function dismissPopup() {
     if (profile?.cafe?.popupNote) {
@@ -256,12 +310,21 @@ function CafeProfilePage() {
                 </button>
               </div>
             </div>
-            <CafeScene3D
-              cafeName={cafe.name}
-              awningColor={awningColor}
-              sceneConfig={cafe.scene}
-              height={430}
-            />
+            <Suspense
+              fallback={
+                <div className="lazy-scene-skeleton" style={{ height: 430 }}>
+                  Loading 3D café scene…
+                </div>
+              }
+            >
+              <CafeScene3D
+                cafeName={cafe.name}
+                awningColor={awningColor}
+                sceneConfig={cafe.scene}
+                height={430}
+                onMenuClick={() => setShowMenuModal(true)}
+              />
+            </Suspense>
           </div>
         ) : (
           <>
@@ -341,9 +404,58 @@ function CafeProfilePage() {
                 ) : (
                   <span className="cafe-card__meta">No customer ratings yet</span>
                 )}
+
+                <div className="kitchen-community-actions">
+                  {isAuthenticated ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-pressed={communityState.following}
+                        disabled={togglingCommunity}
+                        className={`filter-pill ${
+                          communityState.following ? 'filter-pill--active' : ''
+                        }`}
+                        onClick={handleToggleFollow}
+                      >
+                        {communityState.following ? '✓ Following' : '+ Follow'}
+                        {communityState.followerCount > 0
+                          ? ` (${communityState.followerCount})`
+                          : ''}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={communityState.favorited}
+                        disabled={togglingCommunity}
+                        className={`filter-pill ${
+                          communityState.favorited ? 'filter-pill--active' : ''
+                        }`}
+                        onClick={handleToggleFavorite}
+                      >
+                        {communityState.favorited ? '♥ Saved' : '♡ Save'}
+                      </button>
+                    </>
+                  ) : (
+                    communityState.followerCount > 0 && (
+                      <span className="cafe-card__meta tabular-nums">
+                        {communityState.followerCount}{' '}
+                        {communityState.followerCount === 1 ? 'follower' : 'followers'}
+                      </span>
+                    )
+                  )}
+                </div>
               </div>
             </div>
           </div>
+
+          <TiffinPassBanner
+            cafe={cafe}
+            avgDishPrice={
+              allFoods.length > 0
+                ? allFoods.reduce((s, d) => s + Number(d.price || 0), 0) / allFoods.length
+                : 320
+            }
+            isAuthenticated={isAuthenticated}
+          />
 
           {cafe.popupNote && (
             <div className="kitchen-note-banner">
@@ -432,7 +544,7 @@ function CafeProfilePage() {
         </div>
       </section>
 
-      <div className="section-header" style={{ marginTop: '1.25rem' }}>
+      <div ref={menuSectionRef} className="section-header" style={{ marginTop: '1.25rem' }}>
         <h2>
           {isOrderingToday
             ? `On the stove today (${totalItems})`
@@ -638,6 +750,99 @@ function CafeProfilePage() {
           </aside>
         )}
       </div>
+
+      {/* 3D Chalkboard Menu Overlay Modal */}
+      {showMenuModal && (
+        <div
+          className="chalkboard-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="chalkboard-menu-title"
+          onClick={() => setShowMenuModal(false)}
+        >
+          <div className="chalkboard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="chalkboard-modal__head">
+              <div>
+                <p className="chalkboard-modal__eyebrow">Today&apos;s Chalkboard Menu</p>
+                <h2 id="chalkboard-menu-title">{cafe.name}</h2>
+              </div>
+              <button
+                type="button"
+                className="chalkboard-modal__close"
+                aria-label="Close menu"
+                onClick={() => setShowMenuModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {menu.length === 0 ? (
+              <p className="chalkboard-modal__empty">
+                This kitchen hasn&apos;t added any dishes yet.
+              </p>
+            ) : (
+              <div className="chalkboard-modal__body">
+                {menu.map((group) => (
+                  <div key={group.categoryId ?? 'other'} className="chalkboard-modal__group">
+                    <h3>{group.categoryName}</h3>
+                    <ul className="chalkboard-modal__list">
+                      {group.foods.map((food) => {
+                        const soldOut = Number(food.availableQuantity ?? 0) <= 0;
+                        return (
+                          <li key={food.id} className="chalkboard-modal__item">
+                            <div className="chalkboard-modal__item-info">
+                              <Link
+                                to={`/foods/${food.id}`}
+                                className="chalkboard-modal__dish-link"
+                                onClick={() => setShowMenuModal(false)}
+                              >
+                                {food.name}
+                              </Link>
+                              {food.description && (
+                                <p className="chalkboard-modal__desc">{food.description}</p>
+                              )}
+                            </div>
+                            <div className="chalkboard-modal__item-right tabular-nums">
+                              <strong>{formatCurrency(food.price)}</strong>
+                              <span
+                                className={`chalkboard-modal__stock ${
+                                  soldOut ? 'chalkboard-modal__stock--out' : ''
+                                }`}
+                              >
+                                {soldOut ? 'Sold out' : `${food.availableQuantity} left`}
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="chalkboard-modal__footer">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setShowMenuModal(false);
+                  menuSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                Order from full menu ↓
+              </button>
+              <button
+                type="button"
+                className="button--secondary"
+                onClick={() => setShowMenuModal(false)}
+              >
+                Back to 3D café
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

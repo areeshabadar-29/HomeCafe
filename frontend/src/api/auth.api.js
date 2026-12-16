@@ -1,7 +1,14 @@
 import client from './client';
 
-async function register({ name, email, password, phone, role }) {
-  const { data } = await client.post('/auth/register', { name, email, password, phone, role });
+async function register({ name, email, password, phone, role, vehicleType, plateNumber }) {
+  const { data } = await client.post('/auth/register', {
+    name,
+    email,
+    password,
+    phone,
+    role,
+    ...(role === 'DRIVER' ? { vehicleType, plateNumber } : {}),
+  });
   return data.data;
 }
 
@@ -24,6 +31,21 @@ async function getMe() {
   return data.data.user;
 }
 
+async function updatePreferences({ defaultPaymentMethod }) {
+  const { data } = await client.patch('/auth/preferences', { defaultPaymentMethod });
+  return data.data.user;
+}
+
+async function forgotPassword({ email }) {
+  const { data } = await client.post('/auth/forgot-password', { email });
+  return data.data;
+}
+
+async function resetPassword({ token, newPassword }) {
+  const { data } = await client.post('/auth/reset-password', { token, newPassword });
+  return data.data;
+}
+
 async function getSuperAdminStatus() {
   const { data } = await client.get('/auth/super-admin/status');
   return data.data; // { claimed, envConfigured }
@@ -40,6 +62,9 @@ export default {
   refresh,
   logout,
   getMe,
+  updatePreferences,
+  forgotPassword,
+  resetPassword,
   getSuperAdminStatus,
   claimSuperAdmin,
 };

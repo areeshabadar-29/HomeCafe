@@ -5,6 +5,9 @@ import useLocationPrefs from '../hooks/useLocationPrefs';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useAuth from '../hooks/useAuth';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
+import { formatCurrency } from '../utils/format';
 import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import AppFeedbackBox from '../components/common/AppFeedbackBox.jsx';
@@ -36,6 +39,7 @@ function HomePage() {
   const { isAuthenticated } = useAuth();
   const { hasCafe } = useCafe();
   const { location } = useLocationPrefs();
+  const { lang, t } = useLanguage();
 
   const [fulfillmentTab, setFulfillmentTab] = useState('all'); // 'all' | 'delivery' | 'pickup'
   const [selectedCuisine, setSelectedCuisine] = useState('');
@@ -43,6 +47,7 @@ function HomePage() {
   const debouncedSearch = useDebouncedValue(searchInput, 300);
 
   const [cafes, setCafes] = useState([]);
+  const [surplusFoods, setSurplusFoods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -62,8 +67,8 @@ function HomePage() {
         pageSize: 12,
       });
       setCafes(data.cafes || []);
-    } catch {
-      setError('Could not load home kitchens near you.');
+    } catch (err) {
+      setError(getFriendlyError(err, lang));
       setCafes([]);
     } finally {
       setLoading(false);
@@ -75,11 +80,27 @@ function HomePage() {
     location.lat,
     location.lng,
     location.radiusKm,
+    lang,
   ]);
 
   useEffect(() => {
     loadCafes();
   }, [loadCafes]);
+
+  useEffect(() => {
+    let cancelled = false;
+    discoveryApi
+      .searchFoods({ surplusOnly: true, pageSize: 4 })
+      .then((data) => {
+        if (!cancelled) setSurplusFoods(data.foods || []);
+      })
+      .catch(() => {
+        // non-blocking optional widget
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const bestChefKitchen = cafes.find((c) => c.isBestChefOfMonth);
 
@@ -89,22 +110,19 @@ function HomePage() {
 
       <section className="hero-banner">
         <div className="hero-banner__copy">
-          <p className="hero-banner__eyebrow">Neighborhood home kitchens</p>
-          <h1>Homemade meals from kitchens near you</h1>
-          <p className="hero-banner__sub">
-            Discover independent cooks in your neighborhood, browse today&apos;s rotating specials,
-            or launch your own kitchen storefront in minutes.
-          </p>
+          <p className="hero-banner__eyebrow">{t('homeEyebrow')}</p>
+          <h1>{t('homeHeroTitle')}</h1>
+          <p className="hero-banner__sub">{t('homeHeroSub')}</p>
           <div className="hero-banner__actions">
             <Link to="/browse" className="btn-primary">
-              Explore all dishes
+              {t('homeExploreBtn')}
             </Link>
             {!hasCafe && (
               <Link
                 to={isAuthenticated ? '/cafe/create' : '/register'}
                 className="btn-secondary-light"
               >
-                Open your kitchen
+                {t('homeOpenKitchenBtn')}
               </Link>
             )}
           </div>
@@ -118,11 +136,66 @@ function HomePage() {
         </div>
       </section>
 
+      {/* Student Budget & Zero-Waste Surplus Finder */}
+      <section className="budget-strip" aria-label="Student budget meals and surplus deals">
+        <div className="budget-strip__top">
+          <div>
+            <strong>Student &amp; everyday budget meals</strong>
+            <span className="cafe-card__meta" style={{ marginLeft: '8px' }}>
+              Affordable homemade plates &amp; zero-waste end-of-day deals
+            </span>
+          </div>
+          <div className="budget-strip__pills">
+            <Link to="/browse?mode=dishes&maxPrice=300" className="filter-pill">
+              Under Rs 300
+            </Link>
+            <Link to="/browse?mode=dishes&maxPrice=500" className="filter-pill">
+              Under Rs 500
+            </Link>
+            <Link
+              to="/browse?mode=dishes&surplusOnly=true"
+              className="filter-pill filter-pill--surplus"
+            >
+              Tonight&apos;s Surplus Deals
+              {surplusFoods.length > 0 ? ` (${surplusFoods.length})` : ''}
+            </Link>
+            <Link to="/community" className="filter-pill">
+              ★ Hall of Taste
+            </Link>
+          </div>
+        </div>
+
+        {surplusFoods.length > 0 && (
+          <div className="surplus-mini-grid">
+            {surplusFoods.map((dish) => (
+              <Link key={dish.id} to={`/foods/${dish.id}`} className="surplus-mini-card">
+                <div className="surplus-mini-card__top">
+                  <span className="surplus-pill">−{dish.surplusDiscountPercent}%</span>
+                  <span className="cafe-card__meta tabular-nums">
+                    {dish.availableQuantity} left
+                  </span>
+                </div>
+                <strong>{dish.name}</strong>
+                <span className="cafe-card__meta">{dish.cafe?.name || 'Home kitchen'}</span>
+                <div className="food-card__price-group" style={{ marginTop: '4px' }}>
+                  <span className="food-card__price-strike tabular-nums">
+                    {formatCurrency(dish.originalPrice ?? dish.price)}
+                  </span>
+                  <strong className="tabular-nums food-card__price-surplus">
+                    {formatCurrency(dish.effectivePrice)}
+                  </strong>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
       {bestChefKitchen && (
-        <section className="best-chef-spotlight" aria-label="Best Chef of the Month">
+        <section className="best-chef-spotlight" aria-label={t('homeBestChef')}>
           <div className="best-chef-spotlight__left">
             <span className="best-chef-pill">
-              <span aria-hidden="true">★</span> Best Chef of the Month
+              <span aria-hidden="true">★</span> {t('homeBestChef')}
             </span>
             <h2>
               {bestChefKitchen.name}{' '}
@@ -144,7 +217,7 @@ function HomePage() {
             }
             className="btn-forest"
           >
-            Open menu →
+            {t('homeOpenMenu')}
           </Link>
         </section>
       )}
@@ -158,7 +231,7 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'all' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('all')}
           >
-            All kitchens
+            {t('homeTabAll')}
           </button>
           <button
             type="button"
@@ -167,7 +240,7 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'delivery' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('delivery')}
           >
-            Delivery
+            {t('homeTabDelivery')}
           </button>
           <button
             type="button"
@@ -176,18 +249,18 @@ function HomePage() {
             className={`fulfillment-tab ${fulfillmentTab === 'pickup' ? 'fulfillment-tab--active' : ''}`}
             onClick={() => setFulfillmentTab('pickup')}
           >
-            Pick-up
+            {t('homeTabPickup')}
           </button>
         </div>
 
         <div className="discovery-search">
           <label htmlFor="home-search" className="visually-hidden">
-            Search for kitchens, cuisines, and dishes
+            {t('homeSearchPlaceholder')}
           </label>
           <input
             id="home-search"
             type="search"
-            placeholder="Search kitchens, cooks, cuisines, or dishes…"
+            placeholder={t('homeSearchPlaceholder')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
@@ -196,14 +269,14 @@ function HomePage() {
 
       <section className="cuisines-section">
         <div className="section-header">
-          <h2>Cuisines for you</h2>
+          <h2>{t('homeCuisinesTitle')}</h2>
           {selectedCuisine && (
             <button
               type="button"
               className="button--secondary btn-compact"
               onClick={() => setSelectedCuisine('')}
             >
-              Clear cuisine
+              {t('homeClearFilter')}
             </button>
           )}
         </div>
@@ -231,17 +304,15 @@ function HomePage() {
           <div>
             <h2>
               {selectedCuisine
-                ? `${selectedCuisine} kitchens`
+                ? `${selectedCuisine}`
                 : location.lat !== null
-                  ? `Kitchens near ${location.label}`
-                  : 'All home kitchens'}
+                  ? `${t('homeKitchensNear')} ${location.label}`
+                  : t('homeAllKitchens')}
             </h2>
-            <p className="cafe-card__meta">
-              Click any kitchen to view its daily menu, owner notice, and reviews.
-            </p>
+            <p className="cafe-card__meta">{t('homeKitchensHint')}</p>
           </div>
           <Link to="/browse" className="text-link">
-            Advanced filters →
+            {t('homeMoreFilters')}
           </Link>
         </div>
 
@@ -259,11 +330,8 @@ function HomePage() {
           </div>
         ) : cafes.length === 0 ? (
           <div className="empty-panel">
-            <h3>No kitchens matched this area</h3>
-            <p className="cafe-card__meta">
-              Try widening your search radius in the location bar above or switching to &ldquo;All
-              areas&rdquo;.
-            </p>
+            <h3>{t('homeNoKitchensTitle')}</h3>
+            <p className="cafe-card__meta">{t('homeNoKitchensDesc')}</p>
           </div>
         ) : (
           <div className="cafe-grid">

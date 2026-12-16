@@ -1,21 +1,31 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import { useOwnerSidebar } from '../context/OwnerSidebarContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 import cafeApi from '../api/cafe.api';
 import menuApi from '../api/menu.api';
 import orderApi from '../api/order.api';
 import subscriptionApi from '../api/subscription.api';
+import driverApi from '../api/driver.api';
 import CafeForm from '../components/cafe/CafeForm.jsx';
 import CafeDecoratorStudio from '../components/cafe/CafeDecoratorStudio.jsx';
 import OwnerSidebar from '../components/cafe/OwnerSidebar.jsx';
 import ShareCafePanel from '../components/cafe/ShareCafePanel.jsx';
+import MenuStoryPosterCard from '../components/cafe/MenuStoryPosterCard.jsx';
 import OnboardingChecklist from '../components/cafe/OnboardingChecklist.jsx';
 import OwnerReviewsPanel from '../components/cafe/OwnerReviewsPanel.jsx';
 import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
+import SocialCaptionImporter from '../components/food/SocialCaptionImporter.jsx';
 import OwnerOrderBoard from '../components/order/OwnerOrderBoard.jsx';
 import KitchenPrepList from '../components/order/KitchenPrepList.jsx';
+import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
+import VoiceCommandBar from '../components/voice/VoiceCommandBar.jsx';
+import VoiceDishAssistant from '../components/voice/VoiceDishAssistant.jsx';
 import PlanMeter from '../components/subscription/PlanMeter.jsx';
 import SubscriptionCheckoutModal from '../components/subscription/SubscriptionCheckoutModal.jsx';
 import { playNewOrderChime } from '../utils/kitchenAudio';
@@ -41,7 +51,10 @@ const QUICK_POPUP_TEMPLATES = [
 
 function CafeDashboardPage({ section = 'rail' }) {
   const { cafe, hasCafe, loading, loadMyCafe, updateCafe, setActiveState } = useCafe();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
   const { collapsed } = useOwnerSidebar();
+  const { socket, unreadByOrder } = useSocket();
   const navigate = useNavigate();
 
   const tab = section;
@@ -60,12 +73,17 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [categories, setCategories] = useState([]);
   const [foods, setFoods] = useState([]);
   const [reviewsData, setReviewsData] = useState(null);
+  const [drivers, setDrivers] = useState([]);
+  const [chatOrder, setChatOrder] = useState(null);
 
   const [popupDraft, setPopupDraft] = useState('');
   const [savingPopup, setSavingPopup] = useState(false);
+  const [showPopupCard, setShowPopupCard] = useState(true);
 
   const [addingFood, setAddingFood] = useState(false);
+  const [voiceAutoDictate, setVoiceAutoDictate] = useState(false);
   const [editingFood, setEditingFood] = useState(null);
+  const [showSocialImporter, setShowSocialImporter] = useState(false);
 
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
@@ -84,9 +102,12 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [newlyArrivedIds, setNewlyArrivedIds] = useState([]);
   const [togglingPause, setTogglingPause] = useState(false);
   const [resettingStock, setResettingStock] = useState(false);
+  const [repeatingYesterday, setRepeatingYesterday] = useState(false);
   const [quickCutoff, setQuickCutoff] = useState('');
   const [quickPickup, setQuickPickup] = useState(true);
   const [quickDelivery, setQuickDelivery] = useState(false);
+  const [quickAutoAccept, setQuickAutoAccept] = useState(false);
+  const [quickDailyLimit, setQuickDailyLimit] = useState('');
   const [savingQuickSettings, setSavingQuickSettings] = useState(false);
 
   const knownOrderIdsRef = useRef(null);
@@ -103,6 +124,12 @@ function CafeDashboardPage({ section = 'rail' }) {
     setQuickCutoff(cafe.cutoffTime || '');
     setQuickPickup(Boolean(cafe.supportsPickup));
     setQuickDelivery(Boolean(cafe.supportsDelivery));
+    setQuickAutoAccept(Boolean(cafe.autoAcceptOrders));
+    setQuickDailyLimit(
+      cafe.dailyOrderLimit !== null && cafe.dailyOrderLimit !== undefined
+        ? String(cafe.dailyOrderLimit)
+        : ''
+    );
   }, [cafe]);
 
   const triggerNewOrderAlert = useCallback(
@@ -140,16 +167,25 @@ function CafeDashboardPage({ section = 'rail' }) {
     if (!cafeId) return;
     setError('');
     try {
-      const [loadedOrders, loadedAnalytics, loadedSub, loadedPromos, loadedCategories, loadedFoods, loadedReviews] =
-        await Promise.all([
-          orderApi.listCafeOrders(cafeId),
-          orderApi.getCafeAnalytics(cafeId),
-          subscriptionApi.getSubscription(cafeId),
-          subscriptionApi.listPromotions(cafeId),
-          menuApi.listCategories(cafeId),
-          menuApi.listOwnerFoods(cafeId),
-          cafeApi.getOwnerCafeReviews(cafeId).catch(() => null),
-        ]);
+      const [
+        loadedOrders,
+        loadedAnalytics,
+        loadedSub,
+        loadedPromos,
+        loadedCategories,
+        loadedFoods,
+        loadedReviews,
+        loadedDrivers,
+      ] = await Promise.all([
+        orderApi.listCafeOrders(cafeId),
+        orderApi.getCafeAnalytics(cafeId),
+        subscriptionApi.getSubscription(cafeId),
+        subscriptionApi.listPromotions(cafeId),
+        menuApi.listCategories(cafeId),
+        menuApi.listOwnerFoods(cafeId),
+        cafeApi.getOwnerCafeReviews(cafeId).catch(() => null),
+        driverApi.listOwnerDrivers(cafeId).catch(() => []),
+      ]);
 
       if (knownOrderIdsRef.current === null) {
         knownOrderIdsRef.current = new Set(loadedOrders.map((o) => o.id));
@@ -173,11 +209,38 @@ function CafeDashboardPage({ section = 'rail' }) {
       setPromotions(loadedPromos);
       setCategories(loadedCategories);
       setFoods(loadedFoods);
+      setDrivers(loadedDrivers || []);
       if (loadedReviews) {
         setReviewsData(loadedReviews);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load kitchen operations.');
+      setError(getFriendlyError(err, lang));
+    }
+  }, [cafeId, triggerNewOrderAlert, lang]);
+
+  // Lightweight fallback poll for incoming orders (1 request every 15s; Socket.IO pushes live updates)
+  const pollOrdersOnly = useCallback(async () => {
+    if (!cafeId) return;
+    try {
+      const loadedOrders = await orderApi.listCafeOrders(cafeId);
+      if (knownOrderIdsRef.current === null) {
+        knownOrderIdsRef.current = new Set(loadedOrders.map((o) => o.id));
+      } else {
+        const freshlyPlaced = loadedOrders.filter(
+          (o) =>
+            !knownOrderIdsRef.current.has(o.id) &&
+            (o.status === 'PLACED' || o.status === 'ACCEPTED')
+        );
+        for (const o of loadedOrders) {
+          knownOrderIdsRef.current.add(o.id);
+        }
+        if (freshlyPlaced.length > 0) {
+          triggerNewOrderAlert(freshlyPlaced);
+        }
+      }
+      setOrders(loadedOrders);
+    } catch {
+      // Non-fatal background poll
     }
   }, [cafeId, triggerNewOrderAlert]);
 
@@ -186,14 +249,26 @@ function CafeDashboardPage({ section = 'rail' }) {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Poll incoming orders every 5s while on the Order Rail tab
+  // Live Socket.IO order status updates for the owner
   useEffect(() => {
-    if (!cafeId || tab !== 'rail') return;
+    if (!socket || !cafeId) return undefined;
+    function handleOrderStatus() {
+      pollOrdersOnly();
+    }
+    socket.on('order:status', handleOrderStatus);
+    return () => {
+      socket.off('order:status', handleOrderStatus);
+    };
+  }, [socket, cafeId, pollOrdersOnly]);
+
+  // Poll incoming orders every 15s while on the Order Rail tab (single lightweight call)
+  useEffect(() => {
+    if (!cafeId || tab !== 'rail') return undefined;
     const timer = setInterval(() => {
-      loadDashboardData();
-    }, 5000);
+      pollOrdersOnly();
+    }, 15000);
     return () => clearInterval(timer);
-  }, [cafeId, tab, loadDashboardData]);
+  }, [cafeId, tab, pollOrdersOnly]);
 
   if (loading) return <p className="container storefront">Loading your kitchen…</p>;
   if (!hasCafe) return <Navigate to="/cafe/create" replace />;
@@ -201,15 +276,68 @@ function CafeDashboardPage({ section = 'rail' }) {
   async function handleOrderTransition(orderId, nextStatus) {
     setBusyId(orderId);
     setError('');
+    setNotice('');
     try {
       const updated = await orderApi.updateCafeOrderStatus(cafeId, orderId, nextStatus);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      const freshAnalytics = await orderApi.getCafeAnalytics(cafeId);
-      setAnalytics(freshAnalytics);
+      setNotice(`Order #${updated.orderNumber} updated to ${updated.status}.`);
+      orderApi
+        .getCafeAnalytics(cafeId)
+        .then((freshAnalytics) => setAnalytics(freshAnalytics))
+        .catch(() => {});
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update order status.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleAssignDriver(orderId, driverId) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.assignDriverByOwner(cafeId, orderId, { driverId });
+      setNotice('Driver assigned to order.');
+      await loadDashboardData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not assign driver.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRespondProposedFee(orderId, decision) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.respondToProposedFee(orderId, decision);
+      setNotice(
+        decision === 'ACCEPT' ? 'Proposed delivery fee accepted.' : 'Proposed delivery fee declined.'
+      );
+      await loadDashboardData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not respond to fee proposal.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCafeDriverApproval(driverProfileId, status) {
+    setError('');
+    setNotice('');
+    try {
+      await driverApi.setCafeDriverApproval(cafeId, driverProfileId, status);
+      setNotice(
+        status === 'APPROVED'
+          ? 'Driver approved for your kitchen.'
+          : 'Driver approval removed for your kitchen.'
+      );
+      const freshDrivers = await driverApi.listOwnerDrivers(cafeId);
+      setDrivers(freshDrivers);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update driver approval.');
     }
   }
 
@@ -250,11 +378,22 @@ function CafeDashboardPage({ section = 'rail' }) {
   }
 
   async function handleCreateFood(fields) {
-    await menuApi.createFood(cafeId, fields);
+    const created = await menuApi.createFood(cafeId, fields);
     setAddingFood(false);
+    setVoiceAutoDictate(false);
     const freshFoods = await menuApi.listOwnerFoods(cafeId);
     setFoods(freshFoods);
-    setNotice('New dish added to today’s menu.');
+    setNotice(`"${created?.name || fields.name}" added to today’s menu.`);
+    return created;
+  }
+
+  function handleVoiceOpenAddDish() {
+    setEditingFood(null);
+    setAddingFood(true);
+    setVoiceAutoDictate(true);
+    if (tab !== 'menu') {
+      navigateTab('menu');
+    }
   }
 
   async function handleUpdateFood(fields) {
@@ -266,11 +405,21 @@ function CafeDashboardPage({ section = 'rail' }) {
   }
 
   async function handleToggleFoodEnabled(food) {
+    const nextEnabled = !food.isEnabled;
     try {
-      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, nextEnabled);
       setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      if (!nextEnabled) {
+        showUndo({
+          message: `${t('dishHiddenUndo')} (${food.name})`,
+          onUndo: async () => {
+            const restored = await menuApi.setFoodEnabled(cafeId, food.id, true);
+            setFoods((prev) => prev.map((f) => (f.id === restored.id ? restored : f)));
+          },
+        });
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update dish visibility.');
+      setError(getFriendlyError(err, lang));
     }
   }
 
@@ -283,17 +432,117 @@ function CafeDashboardPage({ section = 'rail' }) {
     }
   }
 
-  async function handleDeleteFood(food) {
+  async function handleToggleAvailableToday(food, available) {
+    setError('');
+    setNotice('');
     try {
-      const result = await menuApi.deleteFood(cafeId, food.id);
-      if (result.deleted) {
-        setFoods((prev) => prev.filter((f) => f.id !== food.id));
+      const updated = await menuApi.setFoodAvailableToday(cafeId, food.id, available);
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      setNotice(
+        available
+          ? `"${updated.name}" is now available today (${updated.availableQuantity} plates).`
+          : `"${updated.name}" marked sold out.`
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update dish availability.');
+    }
+  }
+
+  async function handleSetSurplusDeal(food, discountPercent, durationHours = 3) {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await menuApi.setFoodSurplusDeal(cafeId, food.id, {
+        discountPercent,
+        durationHours,
+      });
+      setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      setNotice(
+        updated.isSurplusActive
+          ? `Surplus deal live on "${updated.name}": −${updated.surplusDiscountPercent}% (${formatCurrency(
+              updated.effectivePrice
+            )}) for ${durationHours} hours.`
+          : `Surplus deal ended on "${updated.name}".`
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update surplus deal.');
+    }
+  }
+
+  async function handleBulkImportDishes(items) {
+    setError('');
+    setNotice('');
+    let added = 0;
+    for (const item of items) {
+      await menuApi.createFood(cafeId, item);
+      added += 1;
+    }
+    const freshFoods = await menuApi.listOwnerFoods(cafeId);
+    setFoods(freshFoods);
+    setShowSocialImporter(false);
+    setNotice(
+      `Imported ${added} ${added === 1 ? 'dish' : 'dishes'} from your social post into Today’s Menu!`
+    );
+  }
+
+  async function handleDuplicateFood(food) {
+    setError('');
+    setNotice('');
+    try {
+      const cloned = await menuApi.duplicateFood(cafeId, food.id);
+      setFoods((prev) => [cloned, ...prev]);
+      setNotice(`Duplicated "${food.name}" as "${cloned.name}".`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not duplicate dish.');
+    }
+  }
+
+  async function handleRepeatYesterday() {
+    setRepeatingYesterday(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await menuApi.repeatYesterdaysMenu(cafeId);
+      setFoods(result.foods || []);
+      if (result.restoredCount === 0) {
+        setNotice('No saved dishes found to repeat yet.');
       } else {
-        setFoods((prev) => prev.map((f) => (f.id === result.food.id ? result.food : f)));
+        const fromText =
+          result.source === 'yesterday'
+            ? "yesterday's menu"
+            : result.source === 'recent_orders'
+              ? 'your most recent orders'
+              : 'your saved menu library';
+        setNotice(
+          `Restored ${result.restoredCount} ${
+            result.restoredCount === 1 ? 'dish' : 'dishes'
+          } from ${fromText} for today.`
+        );
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not remove dish.');
+      setError(err.response?.data?.message || "Could not repeat yesterday's menu.");
+    } finally {
+      setRepeatingYesterday(false);
     }
+  }
+
+  function handleDeleteFood(food) {
+    setFoods((prev) => prev.filter((f) => f.id !== food.id));
+    showUndo({
+      message: `${t('dishDeletedUndo')} (${food.name})`,
+      onUndo: () => {
+        setFoods((prev) => (prev.some((f) => f.id === food.id) ? prev : [food, ...prev]));
+      },
+      onCommit: async () => {
+        try {
+          await menuApi.deleteFood(cafeId, food.id);
+        } catch (err) {
+          setError(getFriendlyError(err, lang));
+          const freshFoods = await menuApi.listOwnerFoods(cafeId);
+          setFoods(freshFoods);
+        }
+      },
+    });
   }
 
   function openCheckoutForTier(tier, { switchToSubTab = false } = {}) {
@@ -398,15 +647,19 @@ function CafeDashboardPage({ section = 'rail' }) {
     setTogglingPause(true);
     setError('');
     setNotice('');
+    const previousActive = Boolean(cafe.isActive);
     try {
-      const updated = await setActiveState(cafe.id, !cafe.isActive);
-      setNotice(
-        updated.isActive
-          ? 'Kitchen reopened — accepting customer orders.'
-          : 'All orders paused — customers cannot place new orders until you reopen.'
-      );
+      const updated = await setActiveState(cafe.id, !previousActive);
+      const msg = updated.isActive ? t('ownerResumedNotice') : t('ownerPausedNotice');
+      setNotice(msg);
+      showUndo({
+        message: msg,
+        onUndo: async () => {
+          await setActiveState(cafe.id, previousActive);
+        },
+      });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update kitchen order status.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setTogglingPause(false);
     }
@@ -441,13 +694,29 @@ function CafeDashboardPage({ section = 'rail' }) {
         cutoffTime: quickCutoff || null,
         supportsPickup: quickPickup,
         supportsDelivery: quickDelivery,
+        autoAcceptOrders: quickAutoAccept,
+        dailyOrderLimit: quickDailyLimit !== '' ? Number(quickDailyLimit) : null,
       });
-      setNotice('Cutoff time and pickup/delivery settings saved.');
+      setNotice('Kitchen rules, auto-accept, and cutoff settings saved.');
     } catch (err) {
-      const details = err.response?.data?.details;
-      setError(details?.[0]?.message || err.response?.data?.message || 'Could not save settings.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setSavingQuickSettings(false);
+    }
+  }
+
+  async function handleConfirmPayment(orderId) {
+    setBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await orderApi.confirmPaymentCollected(orderId);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)));
+      setNotice(`Cash payment marked as collected for Order #${updated.orderNumber}.`);
+    } catch (err) {
+      setError(getFriendlyError(err, lang));
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -493,73 +762,114 @@ function CafeDashboardPage({ section = 'rail' }) {
             </div>
           )}
 
-          {/* Owner Header */}
-          <header className="owner-header">
-            <div>
-              <p className="cafe-card__meta">
-                Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
-                {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
-                {reviewSummary?.avgRating
-                  ? ` · ★ ${reviewSummary.avgRating} (${reviewSummary.reviewCount} reviews) · ★ ${
-                      reviewSummary.avgServingRating ?? reviewSummary.avgRating
-                    } serving`
-                  : ''}
-              </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h1>{cafe.name}</h1>
-                {reviewSummary?.isBestChefOfMonth && (
-                  <span className="best-chef-pill">
-                    <span aria-hidden="true">★</span> Best Chef of the Month
-                  </span>
-                )}
+          {/* Home Dashboard Header & Setup Checklist — shown ONLY on the main Orders (Home) tab */}
+          {tab === 'rail' ? (
+            <>
+              <header className="owner-header">
+                <div>
+                  <p className="cafe-card__meta">
+                    Kitchen workspace · Status: <strong>{cafe.status}</strong> ·{' '}
+                    {cafe.isActive ? 'Accepting orders' : 'Closed to customers'}
+                    {reviewSummary?.avgRating
+                      ? ` · ★ ${reviewSummary.avgRating} (${reviewSummary.reviewCount} reviews) · ★ ${
+                          reviewSummary.avgServingRating ?? reviewSummary.avgRating
+                        } serving`
+                      : ''}
+                  </p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <h1>{cafe.name}</h1>
+                    {reviewSummary?.isBestChefOfMonth && (
+                      <span className="best-chef-pill">
+                        <span aria-hidden="true">★</span> Best Chef of the Month
+                      </span>
+                    )}
+                  </div>
+                  <p className="cafe-card__meta">
+                    Public link:{' '}
+                    <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
+                      /cafe/{cafe.slug}
+                    </Link>{' '}
+                    ·{' '}
+                    <Link to="/feedback" className="text-link">
+                      App feedback &amp; requests
+                    </Link>
+                  </p>
+                </div>
+
+                <div className="owner-header__actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => navigateTab('menu')}
+                  >
+                    Edit daily menu ({foods.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={() => navigateTab('reviews')}
+                  >
+                    Share &amp; QR
+                  </button>
+                  <Link to="/cafe/menu" className="button--secondary">
+                    Categories &amp; full menu
+                  </Link>
+                  <button
+                    type="button"
+                    className="button--secondary"
+                    onClick={handleTogglePauseOrders}
+                    disabled={togglingPause}
+                  >
+                    {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
+                  </button>
+                </div>
+              </header>
+
+              <OnboardingChecklist
+                cafe={cafe}
+                foods={foods}
+                onNavigateTab={navigateTab}
+                onReopenKitchen={handleTogglePauseOrders}
+              />
+            </>
+          ) : (
+            <header className="owner-tab-header">
+              <div>
+                <p className="cafe-card__meta" style={{ margin: 0 }}>
+                  {cafe.name}
+                </p>
+                <h1 style={{ margin: '2px 0 0' }}>
+                  {tab === 'menu'
+                    ? t('ownerMenu')
+                    : tab === 'studio'
+                      ? t('ownerStudio')
+                      : tab === 'analytics'
+                        ? t('ownerAnalytics')
+                        : tab === 'reviews'
+                          ? t('ownerReviews')
+                          : tab === 'subscription'
+                            ? t('ownerPlan')
+                            : t('ownerSettings')}
+                </h1>
               </div>
-              <p className="cafe-card__meta">
-                Public link:{' '}
-                <Link to={`/cafe/${cafe.slug}`} className="text-link mono">
-                  /cafe/{cafe.slug}
-                </Link>{' '}
-                ·{' '}
-                <Link to="/feedback" className="text-link">
-                  App feedback &amp; requests
-                </Link>
-              </p>
-            </div>
-
-            <div className="owner-header__actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => navigateTab('menu')}
-              >
-                Edit daily menu ({foods.length})
-              </button>
-              <button
-                type="button"
-                className="button--secondary"
-                onClick={() => navigateTab('reviews')}
-              >
-                Share &amp; QR
-              </button>
-              <Link to="/cafe/menu" className="button--secondary">
-                Categories &amp; full menu
-              </Link>
-              <button
-                type="button"
-                className="button--secondary"
-                onClick={() => setActiveState(cafe.id, !cafe.isActive)}
-              >
-                {cafe.isActive ? 'Pause kitchen' : 'Reopen kitchen'}
-              </button>
-            </div>
-          </header>
-
-          {/* Onboarding Checklist with SVG Progress Ring (visible on every section until complete) */}
-          <OnboardingChecklist
-            cafe={cafe}
-            foods={foods}
-            onNavigateTab={navigateTab}
-            onReopenKitchen={handleTogglePauseOrders}
-          />
+              {tab === 'menu' && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {!showPopupCard && (
+                    <button
+                      type="button"
+                      className="button--secondary btn-compact"
+                      onClick={() => setShowPopupCard(true)}
+                    >
+                      + Popup note
+                    </button>
+                  )}
+                  <Link to="/cafe/menu" className="button--secondary btn-compact">
+                    Categories &amp; full menu
+                  </Link>
+                </div>
+              )}
+            </header>
+          )}
 
       {error && (
         <p role="alert" className="form-error">
@@ -567,55 +877,6 @@ function CafeDashboardPage({ section = 'rail' }) {
         </p>
       )}
       {notice && <p className="form-notice">{notice}</p>}
-
-      {/* Quick Popup Notice Strip visible on Order Rail too */}
-      {tab === 'rail' && (
-        <section className="panel-card popup-editor-inline" style={{ marginBottom: '1rem' }}>
-          <div className="section-header">
-            <div>
-              <h2 style={{ margin: 0 }}>Customer popup note</h2>
-              <p className="cafe-card__meta">
-                Appears automatically in a popup when customers open your kitchen or menu (great
-                for &ldquo;only 5 biryani plates left — hurry up!&rdquo;).
-              </p>
-            </div>
-            {cafe.popupNote && (
-              <button
-                type="button"
-                className="button--secondary btn-compact"
-                disabled={savingPopup}
-                onClick={handleClearPopupNote}
-              >
-                Clear note
-              </button>
-            )}
-          </div>
-          <form onSubmit={handleSavePopupNote} className="popup-editor__form">
-            <input
-              aria-label="Customer popup notice"
-              maxLength={500}
-              placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
-              value={popupDraft}
-              onChange={(e) => setPopupDraft(e.target.value)}
-            />
-            <button type="submit" disabled={savingPopup} className="btn-forest">
-              {savingPopup ? 'Saving…' : 'Publish popup note'}
-            </button>
-          </form>
-          <div className="popup-editor__templates">
-            {QUICK_POPUP_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl}
-                type="button"
-                className="button--secondary btn-compact"
-                onClick={() => setPopupDraft(tpl)}
-              >
-                {tpl}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* TAB 1: DRAG-AND-DROP ORDER BOARD, PREP LIST & QUICK KITCHEN TOOLS */}
       {tab === 'rail' && (
@@ -625,6 +886,36 @@ function CafeDashboardPage({ section = 'rail' }) {
             planName={planName}
             compact
             onUpgradeClick={() => openCheckoutForTier(planTier === 'FREE' ? 'BASIC' : 'PRO', { switchToSubTab: true })}
+          />
+
+          <VoiceCommandBar
+            onOpenAddDishForm={handleVoiceOpenAddDish}
+            onExecuteMarkSoldOut={async (foodId) => {
+              const updated = await menuApi.setFoodAvailableToday(cafeId, foodId, false);
+              setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+            }}
+            onUndoMarkSoldOut={async (foodId) => {
+              const restored = await menuApi.setFoodAvailableToday(cafeId, foodId, true);
+              setFoods((prev) => prev.map((f) => (f.id === restored.id ? restored : f)));
+            }}
+            onExecuteMarkOrderReady={async (orderId) => {
+              await handleOrderTransition(orderId, 'READY');
+            }}
+            onExecuteAddDish={async (fields) => handleCreateFood(fields)}
+            onUndoAddDish={async (foodId) => {
+              await menuApi.deleteFood(cafeId, foodId);
+              setFoods((prev) => prev.filter((f) => f.id !== foodId));
+            }}
+            onExecuteUpdatePrice={async (foodId, nextPrice) => {
+              const updated = await menuApi.updateFood(cafeId, foodId, { price: String(nextPrice) });
+              setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+            }}
+            onExecuteRepeatMenu={async () => {
+              await handleRepeatYesterday();
+            }}
+            onExecuteSetKitchenActive={async (nextActive) => {
+              await setActiveState(cafe.id, nextActive);
+            }}
           />
 
           {!cafe.isActive && (
@@ -637,10 +928,16 @@ function CafeDashboardPage({ section = 'rail' }) {
           <OwnerOrderBoard
             cafe={cafe}
             orders={orders}
+            drivers={drivers}
+            unreadByOrder={unreadByOrder}
             analytics={analytics}
             planName={planName}
             busyId={busyId}
             onTransitionOrder={handleOrderTransition}
+            onConfirmPayment={handleConfirmPayment}
+            onAssignDriver={handleAssignDriver}
+            onRespondProposedFee={handleRespondProposedFee}
+            onOpenChat={setChatOrder}
             onRefresh={loadDashboardData}
             onOpenSubscription={() => navigateTab('subscription')}
             onTogglePauseOrders={handleTogglePauseOrders}
@@ -654,7 +951,97 @@ function CafeDashboardPage({ section = 'rail' }) {
             newlyArrivedIds={newlyArrivedIds}
           />
 
+          {chatOrder && (
+            <OrderChatPanel
+              orderId={chatOrder.id}
+              defaultType="CUSTOMER_OWNER"
+              title={`Chat · Order #${chatOrder.orderNumber} (${chatOrder.customer?.name || 'Customer'})`}
+              onClose={() => setChatOrder(null)}
+            />
+          )}
+
           <KitchenPrepList orders={orders} />
+
+          {/* Delivery Drivers Panel — Owner can approve drivers for THIS café only */}
+          <section className="panel-card" aria-labelledby="owner-drivers-heading">
+            <div className="section-header">
+              <div>
+                <h2 id="owner-drivers-heading" style={{ margin: 0 }}>
+                  Delivery drivers ({drivers.length})
+                </h2>
+                <p className="cafe-card__meta">
+                  Approve drivers for <strong>{cafe.name}</strong> only (Super Admin approvals apply
+                  across all kitchens).
+                </p>
+              </div>
+            </div>
+            {drivers.length === 0 ? (
+              <p className="cafe-card__meta" style={{ marginTop: '0.5rem' }}>
+                No drivers have signed up yet. Drivers can register at{' '}
+                <span className="mono">/driver/signup</span>.
+              </p>
+            ) : (
+              <div className="table-scroll" style={{ marginTop: '0.75rem' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Driver</th>
+                      <th>Vehicle</th>
+                      <th>Availability</th>
+                      <th>Approval</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drivers.map((d) => (
+                      <tr key={d.id}>
+                        <td>
+                          <strong>{d.name}</strong>
+                          <div className="cafe-card__meta">{d.phone || d.email}</div>
+                        </td>
+                        <td>
+                          {d.vehicleType} · {d.plateNumber}
+                        </td>
+                        <td>{d.isOnline ? 'Online' : 'Offline'}</td>
+                        <td>
+                          {d.isGloballyApproved
+                            ? 'Global Approved (All cafés)'
+                            : d.cafeApprovalStatus === 'APPROVED'
+                              ? 'Approved for your café'
+                              : d.approvalStatus === 'REJECTED'
+                                ? 'Rejected globally'
+                                : 'Pending'}
+                        </td>
+                        <td>
+                          {d.isGloballyApproved ? (
+                            <span className="cafe-card__meta">Ready to assign</span>
+                          ) : d.approvalStatus === 'REJECTED' ? (
+                            <span className="cafe-card__meta">Suspended</span>
+                          ) : d.cafeApprovalStatus === 'APPROVED' ? (
+                            <button
+                              type="button"
+                              className="button--danger btn-compact"
+                              onClick={() => handleCafeDriverApproval(d.id, 'REJECTED')}
+                            >
+                              Revoke
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-forest btn-compact"
+                              onClick={() => handleCafeDriverApproval(d.id, 'APPROVED')}
+                            >
+                              Approve for my café
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           {/* Quick Stock Controls & Kitchen Settings */}
           <div className="kitchen-tools-grid">
@@ -789,12 +1176,39 @@ function CafeDashboardPage({ section = 'rail' }) {
                   </label>
                 </fieldset>
 
+                <fieldset className="quick-controls-checks">
+                  <legend>{t('ownerAutoAcceptLabel')}</legend>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={quickAutoAccept}
+                      onChange={(e) => setQuickAutoAccept(e.target.checked)}
+                    />{' '}
+                    {t('ownerAutoAcceptLabel')}
+                  </label>
+                  <small className="cafe-card__meta">{t('ownerAutoAcceptHint')}</small>
+                </fieldset>
+
+                <div>
+                  <label htmlFor="quick-daily-limit">{t('ownerDailyLimitLabel')}</label>
+                  <input
+                    id="quick-daily-limit"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    placeholder={t('ownerDailyLimitPlaceholder')}
+                    value={quickDailyLimit}
+                    onChange={(e) => setQuickDailyLimit(e.target.value)}
+                  />
+                  <small className="cafe-card__meta">{t('ownerDailyLimitHint')}</small>
+                </div>
+
                 <button
                   type="submit"
                   className="btn-forest"
                   disabled={savingQuickSettings}
                 >
-                  {savingQuickSettings ? 'Saving…' : 'Save cutoff & options'}
+                  {savingQuickSettings ? t('saving') : 'Save kitchen rules'}
                 </button>
               </form>
             </section>
@@ -804,51 +1218,76 @@ function CafeDashboardPage({ section = 'rail' }) {
 
       {/* TAB 1B: DAILY MENU ROTATION & POPUP NOTICE */}
       {tab === 'menu' && (
-        <section className="dashboard-section">
-          <div className="panel-card" style={{ marginBottom: '1.25rem' }}>
-            <div className="section-header">
-              <div>
-                <h2 style={{ margin: 0 }}>Customer popup note</h2>
-                <p className="cafe-card__meta">
-                  Show an instant popup message whenever customers open your kitchen or menu.
-                </p>
+        <section className="dashboard-section dashboard-section--compact">
+          {showPopupCard && (
+            <div className="panel-card panel-card--compact">
+              <div className="section-header" style={{ marginBottom: '6px' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Customer popup note</h2>
+                  <p className="cafe-card__meta" style={{ margin: '2px 0 0', fontSize: '0.84rem' }}>
+                    Shown when customers open your kitchen.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {cafe.popupNote && (
+                    <button
+                      type="button"
+                      className="button--secondary btn-compact popup-compact-btn"
+                      disabled={savingPopup}
+                      onClick={handleClearPopupNote}
+                    >
+                      Clear note
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="notif-dropdown__close"
+                    aria-label="Hide popup note box"
+                    title="Hide popup note box"
+                    onClick={() => setShowPopupCard(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-              {cafe.popupNote && (
-                <button
-                  type="button"
-                  className="button--secondary btn-compact"
-                  disabled={savingPopup}
-                  onClick={handleClearPopupNote}
-                >
-                  Clear note
+              <form onSubmit={handleSavePopupNote} className="popup-editor__form popup-editor__form--compact">
+                <input
+                  type="text"
+                  aria-label="Popup note for customers"
+                  maxLength={500}
+                  placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
+                  value={popupDraft}
+                  onChange={(e) => setPopupDraft(e.target.value)}
+                />
+                <button type="submit" disabled={savingPopup} className="btn-forest popup-compact-btn">
+                  {savingPopup ? 'Saving…' : 'Save note'}
                 </button>
-              )}
+              </form>
+              <div className="popup-editor__templates popup-editor__templates--compact">
+                {QUICK_POPUP_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl}
+                    type="button"
+                    className="popup-template-chip"
+                    onClick={() => setPopupDraft(tpl)}
+                  >
+                    {tpl}
+                  </button>
+                ))}
+              </div>
             </div>
-            <form onSubmit={handleSavePopupNote} className="popup-editor__form">
-              <textarea
-                aria-label="Popup note for customers"
-                rows={2}
-                maxLength={500}
-                placeholder="e.g., Only 6 plates of chicken biryani left — hurry up!"
-                value={popupDraft}
-                onChange={(e) => setPopupDraft(e.target.value)}
-              />
-              <button type="submit" disabled={savingPopup} className="btn-forest">
-                {savingPopup ? 'Saving…' : 'Save popup note'}
-              </button>
-            </form>
-            <div className="popup-editor__templates">
-              {QUICK_POPUP_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl}
-                  type="button"
-                  className="button--secondary btn-compact"
-                  onClick={() => setPopupDraft(tpl)}
-                >
-                  {tpl}
-                </button>
-              ))}
-            </div>
+          )}
+
+          <div className="panel-card panel-card--compact">
+            <VoiceDishAssistant
+              categories={categories}
+              cafeDefaults={{
+                defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+                defaultQuantity: cafe.defaultQuantity,
+              }}
+              onSaveDish={handleCreateFood}
+              onOpenAddDishForm={handleVoiceOpenAddDish}
+            />
           </div>
 
           <div className="panel-card">
@@ -866,14 +1305,32 @@ function CafeDashboardPage({ section = 'rail' }) {
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => setAddingFood(true)}
+                    onClick={() => {
+                      setVoiceAutoDictate(false);
+                      setAddingFood(true);
+                    }}
                   >
                     + Add new dish
                   </button>
                 )}
                 <button
                   type="button"
+                  className="button--secondary"
+                  onClick={() => setShowSocialImporter((v) => !v)}
+                >
+                  {showSocialImporter ? 'Hide post importer' : 'Import IG / FB post'}
+                </button>
+                <button
+                  type="button"
                   className="btn-forest"
+                  disabled={repeatingYesterday || foods.length === 0}
+                  onClick={handleRepeatYesterday}
+                >
+                  {repeatingYesterday ? 'Restoring…' : "Repeat yesterday's menu"}
+                </button>
+                <button
+                  type="button"
+                  className="button--secondary"
                   disabled={resettingStock || foods.length === 0}
                   onClick={handleResetDailyStock}
                 >
@@ -885,12 +1342,30 @@ function CafeDashboardPage({ section = 'rail' }) {
               </div>
             </div>
 
+            {showSocialImporter && (
+              <div style={{ marginTop: '0.9rem' }}>
+                <SocialCaptionImporter
+                  defaultQuantity={cafe.defaultQuantity || 10}
+                  onImportDishes={handleBulkImportDishes}
+                  onClose={() => setShowSocialImporter(false)}
+                />
+              </div>
+            )}
+
             {addingFood && (
               <div style={{ marginTop: '1rem' }}>
                 <FoodForm
+                  cafeDefaults={{
+                    defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+                    defaultQuantity: cafe.defaultQuantity,
+                  }}
                   categories={categories}
+                  autoStartVoice={voiceAutoDictate}
                   onSubmit={handleCreateFood}
-                  onCancel={() => setAddingFood(false)}
+                  onCancel={() => {
+                    setAddingFood(false);
+                    setVoiceAutoDictate(false);
+                  }}
                   submitLabel="Add dish"
                 />
               </div>
@@ -936,6 +1411,9 @@ function CafeDashboardPage({ section = 'rail' }) {
                       setEditingFood(f);
                     }}
                     onToggleEnabled={handleToggleFoodEnabled}
+                    onToggleAvailableToday={handleToggleAvailableToday}
+                    onSetSurplusDeal={handleSetSurplusDeal}
+                    onDuplicate={handleDuplicateFood}
                     onQuantityChange={handleFoodQuantityChange}
                     onDelete={handleDeleteFood}
                   />
@@ -1261,6 +1739,7 @@ function CafeDashboardPage({ section = 'rail' }) {
       {tab === 'reviews' && (
         <section className="dashboard-section kitchen-ops-stack">
           <ShareCafePanel cafe={cafe} />
+          <MenuStoryPosterCard cafe={cafe} foods={foods} reviewSummary={reviewSummary} />
           <OwnerReviewsPanel reviewsData={reviewsData} />
         </section>
       )}
@@ -1455,7 +1934,25 @@ function CafeDashboardPage({ section = 'rail' }) {
                 cutoffTime: cafe.cutoffTime || '',
                 supportsDelivery: cafe.supportsDelivery,
                 supportsPickup: cafe.supportsPickup,
+                defaultPrepTimeMinutes:
+                  cafe.defaultPrepTimeMinutes !== null && cafe.defaultPrepTimeMinutes !== undefined
+                    ? String(cafe.defaultPrepTimeMinutes)
+                    : '',
+                defaultQuantity:
+                  cafe.defaultQuantity !== null && cafe.defaultQuantity !== undefined
+                    ? String(cafe.defaultQuantity)
+                    : '',
+                defaultDeliveryFee:
+                  cafe.defaultDeliveryFee !== null && cafe.defaultDeliveryFee !== undefined
+                    ? String(cafe.defaultDeliveryFee)
+                    : '0',
+                autoAcceptOrders: Boolean(cafe.autoAcceptOrders),
+                dailyOrderLimit:
+                  cafe.dailyOrderLimit !== null && cafe.dailyOrderLimit !== undefined
+                    ? String(cafe.dailyOrderLimit)
+                    : '',
               }}
+              draftKey={`hc_draft_cafe_${cafe.id}`}
               onSubmit={handleCafeUpdate}
               submitLabel="Save kitchen changes"
             />

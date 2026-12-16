@@ -1,32 +1,55 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import orderApi from '../api/order.api';
 import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
+import driverApi from '../api/driver.api';
+import useAuth from '../hooks/useAuth';
 import useCart from '../hooks/useCart';
+import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
+import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import StarRating from '../components/common/StarRating.jsx';
+
+const LiveDeliveryMap = lazy(() => import('../components/order/LiveDeliveryMap.jsx'));
 import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatcher.jsx';
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
+import {
+  formatPaymentMethod,
+  formatPaymentStatus,
+  getPaymentStatusTone,
+} from '../utils/savedDetails';
 
-const TRACKER_STEPS = [
+const PICKUP_TRACKER_STEPS = [
   { key: 'PLACED', label: 'Order placed' },
   { key: 'ACCEPTED', label: 'Accepted by kitchen' },
   { key: 'COOKING', label: 'Cooking now' },
-  { key: 'READY', label: 'Ready for pickup / delivery' },
+  { key: 'READY', label: 'Ready for pickup' },
   { key: 'DELIVERED', label: 'Delivered' },
 ];
 
-const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'COOKING', 'READY'];
+const DELIVERY_TRACKER_STEPS = [
+  { key: 'PLACED', label: 'Order placed' },
+  { key: 'ACCEPTED', label: 'Accepted by kitchen' },
+  { key: 'COOKING', label: 'Cooking now' },
+  { key: 'READY', label: 'Ready for delivery' },
+  { key: 'ASSIGNED', label: 'Driver assigned' },
+  { key: 'PICKED_UP', label: 'Picked up · On the way' },
+  { key: 'DELIVERED', label: 'Delivered' },
+];
+
+const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'COOKING', 'READY', 'ASSIGNED', 'PICKED_UP'];
 const QUICK_REVIEW_TAGS = ['Tasty', 'On time', 'Good portion'];
 
 const POT_FILL_BY_STATUS = {
-  PLACED: 22,
-  ACCEPTED: 44,
-  COOKING: 70,
-  READY: 92,
+  PLACED: 18,
+  ACCEPTED: 35,
+  COOKING: 58,
+  READY: 76,
+  ASSIGNED: 84,
+  PICKED_UP: 94,
   DELIVERED: 100,
   CANCELLED: 0,
   REJECTED: 0,
@@ -42,6 +65,10 @@ function getTrackerHeadline(status) {
       return 'Your food is simmering';
     case 'READY':
       return 'Packed and ready!';
+    case 'ASSIGNED':
+      return 'Driver is heading to the kitchen';
+    case 'PICKED_UP':
+      return 'Driver picked up your meal — on the way!';
     case 'DELIVERED':
       return 'Enjoy your meal';
     case 'CANCELLED':
@@ -171,15 +198,21 @@ function SimmeringPotSvg({ status }) {
 function OrderDetailPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { replaceCartWithReorder } = useCart();
+  const { socket, unreadByOrder } = useSocket();
 
   const [order, setOrder] = useState(null);
+  const [liveDriverLoc, setLiveDriverLoc] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [reorderNotice, setReorderNotice] = useState('');
+  const [respondingFee, setRespondingFee] = useState(false);
 
   // Browser notification permission state
   const [notifPermission, setNotifPermission] = useState(() =>
@@ -234,12 +267,43 @@ function OrderDetailPage() {
     load(false);
   }, [load]);
 
-  // Real-time 4s polling while the order is active
+  // Real-time Socket.IO room for live order status and driver location updates
+  useEffect(() => {
+    if (!socket || !orderId) return undefined;
+
+    socket.emit('order:join', { orderId });
+
+    function handleOrderStatus(payload) {
+      if (payload?.orderId === orderId) {
+        load(true);
+      }
+    }
+
+    function handleDriverLocation(payload) {
+      if (payload?.orderId === orderId && payload.lat != null && payload.lng != null) {
+        setLiveDriverLoc({
+          lat: payload.lat,
+          lng: payload.lng,
+          updatedAt: payload.updatedAt,
+        });
+      }
+    }
+
+    socket.on('order:status', handleOrderStatus);
+    socket.on('driver:location', handleDriverLocation);
+    return () => {
+      socket.emit('order:leave', { orderId });
+      socket.off('order:status', handleOrderStatus);
+      socket.off('driver:location', handleDriverLocation);
+    };
+  }, [socket, orderId, load]);
+
+  // Fallback polling while active (longer interval now that Socket.IO pushes live updates)
   useEffect(() => {
     if (!order || !ACTIVE_STATUSES.includes(order.status)) return;
     const timer = setInterval(() => {
       load(true);
-    }, 4000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [order, load]);
 
@@ -265,6 +329,19 @@ function OrderDetailPage() {
       setError(err.response?.data?.message || 'Could not cancel this order.');
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function handleConfirmCashPaid() {
+    setConfirmingPayment(true);
+    setError('');
+    try {
+      const updated = await orderApi.confirmPaymentCollected(orderId);
+      setOrder((prev) => (prev ? { ...prev, ...updated } : updated));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not confirm payment collection.');
+    } finally {
+      setConfirmingPayment(false);
     }
   }
 
@@ -299,6 +376,19 @@ function OrderDetailPage() {
       setError(err.response?.data?.message || 'Could not load kitchen menu for reorder.');
     } finally {
       setReordering(false);
+    }
+  }
+
+  async function handleRespondProposedFee(decision) {
+    setRespondingFee(true);
+    setError('');
+    try {
+      await driverApi.respondToProposedFee(orderId, decision);
+      await load(true);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update delivery fee proposal.');
+    } finally {
+      setRespondingFee(false);
     }
   }
 
@@ -346,7 +436,9 @@ function OrderDetailPage() {
     );
   }
 
-  const activeIdx = TRACKER_STEPS.findIndex((s) => s.key === order.status);
+  const trackerSteps =
+    order.fulfillmentType === 'DELIVERY' ? DELIVERY_TRACKER_STEPS : PICKUP_TRACKER_STEPS;
+  const activeIdx = trackerSteps.findIndex((s) => s.key === order.status);
   const isTerminalNegative = order.status === 'CANCELLED' || order.status === 'REJECTED';
   const menuLink = order.cafe?.slug
     ? `/cafe/${order.cafe.slug}`
@@ -407,7 +499,7 @@ function OrderDetailPage() {
 
           {!isTerminalNegative ? (
             <ol className="tracker-steps">
-              {TRACKER_STEPS.map((step, index) => {
+              {trackerSteps.map((step, index) => {
                 let state = 'next';
                 let stateLabel = 'Next';
                 if (activeIdx > index || order.status === 'DELIVERED') {
@@ -463,8 +555,126 @@ function OrderDetailPage() {
               {order.deliverySlot ? ` (${order.deliverySlot})` : ''}
             </p>
 
+            <div className="payment-receipt-strip" role="region" aria-label="Payment details">
+              <div className="payment-receipt-strip__main">
+                <div className="payment-receipt-strip__top">
+                  <strong>{formatPaymentMethod(order.paymentMethod)}</strong>
+                  <span
+                    className={`payment-status-pill payment-status-pill--${getPaymentStatusTone(
+                      order.paymentStatus
+                    )}`}
+                  >
+                    {formatPaymentStatus(order.paymentStatus, order.paymentMethod)}
+                  </span>
+                </div>
+                <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
+                  {order.paymentProvider ? `Provider: ${order.paymentProvider}` : 'Standard checkout'}
+                  {order.paymentReference ? (
+                    <>
+                      {' '}· Ref: <span className="mono">{order.paymentReference}</span>
+                    </>
+                  ) : null}
+                  {order.paidAt ? ` · Paid ${formatDate(order.paidAt)}` : ''}
+                </p>
+              </div>
+              {order.paymentMethod === 'CASH_ON_DELIVERY' &&
+                String(order.paymentStatus || 'PENDING').toUpperCase() !== 'PAID' &&
+                order.status !== 'CANCELLED' &&
+                order.status !== 'REJECTED' &&
+                (user?.role === 'CAFE_OWNER' || user?.role === 'SUPER_ADMIN') && (
+                  <button
+                    type="button"
+                    className="btn-forest btn-compact"
+                    disabled={confirmingPayment}
+                    onClick={handleConfirmCashPaid}
+                  >
+                    {confirmingPayment ? 'Confirming…' : 'Mark cash collected'}
+                  </button>
+                )}
+            </div>
+
             {order.deliveryAddress && <p>Delivering to: {order.deliveryAddress}</p>}
+            {order.deliveryNote && <p className="cafe-card__meta">Delivery note: {order.deliveryNote}</p>}
             {order.notes && <p>Note: {order.notes}</p>}
+
+            {order.delivery?.driver && (
+              <div className="driver-info-card" role="region" aria-label="Delivery driver details">
+                <div className="section-header" style={{ marginBottom: '4px' }}>
+                  <strong>Delivery driver: {order.delivery.driver.name}</strong>
+                  <OrderStatusBadge status={order.delivery.status} />
+                </div>
+                <p className="cafe-card__meta" style={{ margin: 0 }}>
+                  Vehicle: {order.delivery.driver.vehicleType || 'Vehicle'} · Plate{' '}
+                  {order.delivery.driver.plateNumber || 'N/A'}
+                  {order.delivery.driver.phone ? ` · Phone: ${order.delivery.driver.phone}` : ''}
+                </p>
+                {(liveDriverLoc ||
+                  (order.delivery.driver.lastLat != null &&
+                    order.delivery.driver.lastLng != null)) && (
+                  <>
+                    <p className="cafe-card__meta" style={{ margin: '4px 0 0' }}>
+                      Live location:{' '}
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${
+                          liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                        }&mlon=${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}#map=16/${
+                          liveDriverLoc?.lat ?? order.delivery.driver.lastLat
+                        }/${liveDriverLoc?.lng ?? order.delivery.driver.lastLng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-link tabular-nums"
+                      >
+                        {Number(liveDriverLoc?.lat ?? order.delivery.driver.lastLat).toFixed(4)},{' '}
+                        {Number(liveDriverLoc?.lng ?? order.delivery.driver.lastLng).toFixed(4)} (Open
+                        in OpenStreetMap)
+                      </a>
+                    </p>
+                    <Suspense
+                      fallback={
+                        <div className="lazy-scene-skeleton" style={{ height: 210, marginTop: 8 }}>
+                          Loading live delivery map…
+                        </div>
+                      }
+                    >
+                      <LiveDeliveryMap
+                        driverLat={liveDriverLoc?.lat ?? order.delivery.driver.lastLat}
+                        driverLng={liveDriverLoc?.lng ?? order.delivery.driver.lastLng}
+                        driverName={order.delivery.driver.name}
+                        deliveryLat={order.deliveryLat}
+                        deliveryLng={order.deliveryLng}
+                      />
+                    </Suspense>
+                  </>
+                )}
+                {order.delivery.feeStatus === 'PROPOSED' && order.delivery.proposedFee != null && (
+                  <div className="driver-fee-proposal" style={{ marginTop: '8px' }}>
+                    <p style={{ margin: '0 0 6px' }}>
+                      Driver proposed a delivery fee of{' '}
+                      <strong>{formatCurrency(order.delivery.proposedFee)}</strong> (current:{' '}
+                      {formatCurrency(order.delivery.deliveryFee)}).
+                    </p>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn-forest btn-compact"
+                        disabled={respondingFee}
+                        onClick={() => handleRespondProposedFee('ACCEPT')}
+                      >
+                        Accept fee
+                      </button>
+                      <button
+                        type="button"
+                        className="button--secondary btn-compact"
+                        disabled={respondingFee}
+                        onClick={() => handleRespondProposedFee('REJECT')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="cart-lines" style={{ marginTop: '1rem' }}>
               {order.items.map((item) => {
@@ -500,6 +710,13 @@ function OrderDetailPage() {
               </p>
             )}
 
+            {order.deliveryFee > 0 && (
+              <p className="cart-summary" style={{ fontSize: '0.95rem', marginTop: '0.5rem' }}>
+                <span>Delivery fee</span>
+                <strong className="tabular-nums">{formatCurrency(order.deliveryFee)}</strong>
+              </p>
+            )}
+
             <p className="cart-summary">
               <span>Total</span>
               <strong className="tabular-nums">{formatCurrency(order.total)}</strong>
@@ -519,11 +736,23 @@ function OrderDetailPage() {
             <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                className="btn-primary"
+                onClick={() => setChatOpen((prev) => !prev)}
+              >
+                {chatOpen ? 'Hide chat' : 'Message kitchen / driver'}
+                {unreadByOrder[order.id] > 0 && (
+                  <span className="topbar-badge tabular-nums" style={{ marginLeft: '6px' }}>
+                    {unreadByOrder[order.id]}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
                 className="btn-forest"
                 disabled={reordering}
                 onClick={handleReorder}
               >
-                {reordering ? 'Adding to tiffin…' : 'Reorder this meal'}
+                {reordering ? 'Adding to tiffin…' : 'Order again'}
               </button>
 
               {canCustomerCancel(order.status) &&
@@ -556,6 +785,14 @@ function OrderDetailPage() {
                 ))}
             </div>
           </section>
+
+          {chatOpen && (
+            <OrderChatPanel
+              orderId={order.id}
+              title={`Chat · Order #${order.orderNumber}`}
+              onClose={() => setChatOpen(false)}
+            />
+          )}
 
           {/* Post-delivery 1–5 star rating with quick tags */}
           {order.status === 'DELIVERED' && (

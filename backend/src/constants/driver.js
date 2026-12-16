@@ -1,0 +1,41 @@
+// String constants for driver profiles and delivery assignments (SQL Server compatible).
+
+const VEHICLE_TYPES = Object.freeze({
+  BIKE: 'BIKE',
+  SCOOTER: 'SCOOTER',
+  BICYCLE: 'BICYCLE',
+  CAR: 'CAR',
+  VAN: 'VAN',
+});
+
+const VEHICLE_TYPE_LIST = Object.values(VEHICLE_TYPES);
+
+const DRIVER_APPROVAL_STATUS = Object.freeze({
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+});
+
+const DRIVER_APPROVAL_STATUS_LIST = Object.values(DRIVER_APPROVAL_STATUS);
+
+const DELIVERY_STATUS = Object.freeze({
+  ASSIGNED: 'ASSIGNED',
+  PICKED_UP: 'PICKED_UP',
+  DELIVERED: 'DELIVERED',
+});
+
+const DELIVERY_FEE_STATUS = Object.freeze({
+  AGREED: 'AGREED',
+  PROPOSED: 'PROPOSED',
+  ACCEPTED: 'ACCEPTED',
+  REJECTED: 'REJECTED',
+});
+
+module.exports = {
+  VEHICLE_TYPES,
+  VEHICLE_TYPE_LIST,
+  DRIVER_APPROVAL_STATUS,
+  DRIVER_APPROVAL_STATUS_LIST,
+  DELIVERY_STATUS,
+  DELIVERY_FEE_STATUS,
+};

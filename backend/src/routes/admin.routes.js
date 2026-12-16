@@ -1,6 +1,7 @@
 const express = require('express');
 const adminController = require('../controllers/admin.controller');
 const feedbackController = require('../controllers/feedback.controller');
+const driverController = require('../controllers/driver.controller');
 const authenticate = require('../middleware/authenticate');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
@@ -11,6 +12,7 @@ const {
   adminUpdateCafePlanSchema,
 } = require('../validators/admin.validator');
 const { updateFeedbackStatusSchema } = require('../validators/feedback.validator');
+const { adminDriverApprovalSchema } = require('../validators/driver.validator');
 
 const router = express.Router();
 
@@ -32,6 +34,12 @@ router.patch(
   '/feedback/:feedbackId',
   validate(updateFeedbackStatusSchema),
   feedbackController.updateFeedbackStatus
+);
+router.get('/drivers', driverController.listAdminDrivers);
+router.patch(
+  '/drivers/:driverProfileId/approval',
+  validate(adminDriverApprovalSchema),
+  driverController.setAdminDriverApproval
 );
 
 module.exports = router;

@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { LOCATION_PRESETS } from '../../context/LocationContext.jsx';
+import useFormDraft from '../../hooks/useFormDraft';
+import { useLanguage } from '../../context/LanguageContext.jsx';
+import { getFriendlyError } from '../../utils/friendlyError';
 
 const AWNING_COLORS = [
   { hex: '#C84B31', label: 'Terracotta' },
@@ -22,13 +25,27 @@ const EMPTY = {
   cutoffTime: '21:30',
   supportsDelivery: false,
   supportsPickup: true,
+  defaultPrepTimeMinutes: '30',
+  defaultQuantity: '10',
+  defaultDeliveryFee: '0',
+  autoAcceptOrders: false,
+  dailyOrderLimit: '',
 };
 
-function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
-  const [form, setForm] = useState({ ...EMPTY, ...(initialValues || {}) });
+function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error, draftKey = 'hc_draft_cafe_settings' }) {
+  const { lang, t } = useLanguage();
+  const baseValues = { ...EMPTY, ...(initialValues || {}) };
+  const [form, setForm] = useState(baseValues);
   const [files, setFiles] = useState({ profileImage: null, bannerImage: null });
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
+
+  const { restored, clearDraft } = useFormDraft(
+    draftKey,
+    form,
+    (saved) => setForm((prev) => ({ ...prev, ...saved })),
+    Boolean(draftKey)
+  );
 
   function handleChange(e) {
     const { name, type, value, checked } = e.target;
@@ -76,12 +93,29 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
         cutoffTime: form.cutoffTime || null,
         supportsDelivery: form.supportsDelivery,
         supportsPickup: form.supportsPickup,
+        defaultPrepTimeMinutes:
+          form.defaultPrepTimeMinutes !== '' && form.defaultPrepTimeMinutes !== null
+            ? Number(form.defaultPrepTimeMinutes)
+            : null,
+        defaultQuantity:
+          form.defaultQuantity !== '' && form.defaultQuantity !== null
+            ? Number(form.defaultQuantity)
+            : null,
+        defaultDeliveryFee:
+          form.defaultDeliveryFee !== '' && form.defaultDeliveryFee !== null
+            ? Number(form.defaultDeliveryFee)
+            : 0,
+        autoAcceptOrders: Boolean(form.autoAcceptOrders),
+        dailyOrderLimit:
+          form.dailyOrderLimit !== '' && form.dailyOrderLimit !== null
+            ? Number(form.dailyOrderLimit)
+            : null,
         profileImage: files.profileImage || undefined,
         bannerImage: files.bannerImage || undefined,
       });
+      clearDraft();
     } catch (err) {
-      const details = err.response?.data?.details;
-      setLocalError(details?.[0]?.message || err.response?.data?.message || 'Something went wrong.');
+      setLocalError(getFriendlyError(err, lang));
     } finally {
       setSubmitting(false);
     }
@@ -91,6 +125,22 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
 
   return (
     <form onSubmit={handleSubmit} className="cafe-form">
+      {restored && (
+        <div className="draft-banner" role="status">
+          <span>{t('draftRestored')}</span>
+          <button
+            type="button"
+            className="text-link-btn"
+            onClick={() => {
+              clearDraft();
+              setForm(baseValues);
+            }}
+          >
+            {t('clearDraft')}
+          </button>
+        </div>
+      )}
+
       <label htmlFor="name">Café name</label>
       <input id="name" name="name" required value={form.name} onChange={handleChange} />
 
@@ -233,6 +283,80 @@ function CafeForm({ initialValues, onSubmit, submitLabel = 'Save', error }) {
           />{' '}
           Delivery
         </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kitchen defaults (auto-fill new dishes &amp; delivery orders)</legend>
+        <div className="cafe-form__row">
+          <div>
+            <label htmlFor="defaultPrepTimeMinutes">Default prep time (min)</label>
+            <input
+              id="defaultPrepTimeMinutes"
+              name="defaultPrepTimeMinutes"
+              type="number"
+              min="0"
+              max="1440"
+              placeholder="e.g. 30"
+              value={form.defaultPrepTimeMinutes}
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultQuantity">Default plates per dish</label>
+            <input
+              id="defaultQuantity"
+              name="defaultQuantity"
+              type="number"
+              min="0"
+              max="100000"
+              placeholder="e.g. 10"
+              value={form.defaultQuantity}
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultDeliveryFee">Default delivery fee (PKR)</label>
+            <input
+              id="defaultDeliveryFee"
+              name="defaultDeliveryFee"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 150"
+              value={form.defaultDeliveryFee}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('ownerAutoAcceptLabel')}</legend>
+        <label>
+          <input
+            type="checkbox"
+            name="autoAcceptOrders"
+            checked={Boolean(form.autoAcceptOrders)}
+            onChange={handleChange}
+          />{' '}
+          {t('ownerAutoAcceptLabel')}
+        </label>
+        <small className="cafe-card__meta" style={{ display: 'block', marginBottom: '10px' }}>
+          {t('ownerAutoAcceptHint')}
+        </small>
+
+        <label htmlFor="dailyOrderLimit">{t('ownerDailyLimitLabel')}</label>
+        <input
+          id="dailyOrderLimit"
+          name="dailyOrderLimit"
+          type="number"
+          min="1"
+          max="10000"
+          placeholder={t('ownerDailyLimitPlaceholder')}
+          value={form.dailyOrderLimit}
+          onChange={handleChange}
+        />
+        <small className="cafe-card__meta">{t('ownerDailyLimitHint')}</small>
       </fieldset>
 
       <label htmlFor="profileImage">Profile image</label>

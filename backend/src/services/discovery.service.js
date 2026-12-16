@@ -175,27 +175,27 @@ async function searchFoods({
   minPrice,
   maxPrice,
   availableOnly,
+  surplusOnly,
   cafeId,
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 } = {}) {
   const take = Math.min(pageSize, MAX_PAGE_SIZE);
   const skip = (page - 1) * take;
+  const now = new Date();
 
   const where = {
     isEnabled: true,
     cafe: { isActive: true, status: CAFE_STATUS.APPROVED },
     ...(cafeId ? { cafeId } : {}),
-    ...(availableOnly ? { availableQuantity: { gt: 0 } } : {}),
-    ...(categoryName ? { category: { name: { contains: categoryName } } } : {}),
-    ...(minPrice !== undefined || maxPrice !== undefined
+    ...(availableOnly || surplusOnly ? { availableQuantity: { gt: 0 } } : {}),
+    ...(surplusOnly
       ? {
-          price: {
-            ...(minPrice !== undefined ? { gte: minPrice } : {}),
-            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
-          },
+          surplusDiscountPercent: { gte: 10 },
+          surplusExpiresAt: { gt: now },
         }
       : {}),
+    ...(categoryName ? { category: { name: { contains: categoryName } } } : {}),
     ...(search
       ? {
           OR: [
@@ -207,27 +207,40 @@ async function searchFoods({
       : {}),
   };
 
-  const [totalItems, foods] = await Promise.all([
-    prisma.food.count({ where }),
-    prisma.food.findMany({
-      where,
-      skip,
-      take,
-      orderBy: [{ createdAt: 'desc' }],
-      include: {
-        category: { select: { name: true } },
-        cafe: {
-          select: { id: true, name: true, slug: true, profileImageUrl: true, locationText: true },
-        },
+  const rawFoods = await prisma.food.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      category: { select: { name: true } },
+      cafe: {
+        select: { id: true, name: true, slug: true, profileImageUrl: true, locationText: true },
       },
-    }),
-  ]);
+    },
+  });
 
-  return {
-    foods: foods.map((food) => ({
+  // Evaluate minPrice/maxPrice against effectivePrice so discounted surplus dishes
+  // show up in student budget searches (e.g. "Under Rs 300").
+  const mapped = rawFoods
+    .map((food) => ({
       ...toPublicFood(food),
       cafe: food.cafe,
-    })),
+    }))
+    .filter((food) => {
+      if (surplusOnly && !food.isSurplusActive) return false;
+      const comparePrice = food.effectivePrice ?? food.price ?? 0;
+      if (minPrice !== undefined && comparePrice < minPrice) return false;
+      if (maxPrice !== undefined && comparePrice > maxPrice) return false;
+      return true;
+    });
+
+  // Sort active surplus deals first when browsing dishes so budget meals stand out
+  mapped.sort((a, b) => Number(b.isSurplusActive) - Number(a.isSurplusActive));
+
+  const totalItems = mapped.length;
+  const paged = mapped.slice(skip, skip + take);
+
+  return {
+    foods: paged,
     pagination: buildPagination({ page, pageSize: take, totalItems }),
   };
 }

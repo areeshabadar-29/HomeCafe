@@ -67,6 +67,46 @@ const setAvailableQuantity = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Availability updated', { food });
 });
 
+const setAvailableToday = asyncHandler(async (req, res) => {
+  const food = await foodService.setAvailableToday(
+    req.params.cafeId,
+    req.params.foodId,
+    req.body.available
+  );
+  sendSuccess(
+    res,
+    200,
+    req.body.available ? 'Dish marked available today' : 'Dish marked sold out',
+    { food }
+  );
+});
+
+const setSurplusDeal = asyncHandler(async (req, res) => {
+  const food = await foodService.setSurplusDeal(
+    req.params.cafeId,
+    req.params.foodId,
+    req.body
+  );
+  sendSuccess(
+    res,
+    200,
+    food.isSurplusActive
+      ? `Surplus deal activated (${food.surplusDiscountPercent}% off)`
+      : 'Surplus deal removed',
+    { food }
+  );
+});
+
+const duplicateFood = asyncHandler(async (req, res) => {
+  const food = await foodService.duplicateFood(req.params.cafeId, req.params.foodId);
+  sendSuccess(res, 201, 'Dish duplicated', { food });
+});
+
+const repeatYesterdaysMenu = asyncHandler(async (req, res) => {
+  const result = await foodService.repeatYesterdaysMenu(req.params.cafeId);
+  sendSuccess(res, 200, "Yesterday's menu restored for today", result);
+});
+
 const resetDailyStock = asyncHandler(async (req, res) => {
   const foods = await foodService.resetDailyStock(req.params.cafeId);
   sendSuccess(res, 200, 'Daily stock reset to daily capacity', { foods });
@@ -92,6 +132,10 @@ module.exports = {
   updateFood,
   setEnabledState,
   setAvailableQuantity,
+  setAvailableToday,
+  setSurplusDeal,
+  duplicateFood,
+  repeatYesterdaysMenu,
   resetDailyStock,
   deleteFood,
 };

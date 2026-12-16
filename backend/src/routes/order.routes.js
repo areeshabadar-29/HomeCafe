@@ -4,9 +4,11 @@
 
 const express = require('express');
 const orderController = require('../controllers/order.controller');
+const driverController = require('../controllers/driver.controller');
 const authenticate = require('../middleware/authenticate');
 const validate = require('../middleware/validate');
 const { createOrderSchema, orderIdParamSchema } = require('../validators/order.validator');
+const { respondProposedFeeSchema } = require('../validators/driver.validator');
 
 const router = express.Router();
 
@@ -22,6 +24,20 @@ router.patch(
   authenticate,
   validate(orderIdParamSchema),
   orderController.cancelOrder
+);
+
+router.patch(
+  '/:orderId/delivery-fee/respond',
+  authenticate,
+  validate(respondProposedFeeSchema),
+  driverController.respondToProposedFee
+);
+
+router.patch(
+  '/:orderId/payment/collect',
+  authenticate,
+  validate(orderIdParamSchema),
+  orderController.confirmPaymentCollected
 );
 
 module.exports = router;

@@ -1,17 +1,24 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext.jsx';
+import { LanguageProvider } from './context/LanguageContext.jsx';
+import { UndoSnackbarProvider } from './context/UndoSnackbarContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { SocketProvider } from './context/SocketContext.jsx';
 import { CafeProvider } from './context/CafeContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { LocationProvider } from './context/LocationContext.jsx';
 import { OwnerSidebarProvider } from './context/OwnerSidebarContext.jsx';
 import ProtectedRoute from './components/common/ProtectedRoute.jsx';
 import Navbar from './components/common/Navbar.jsx';
+import PwaStatusBanner from './components/common/PwaStatusBanner.jsx';
+import UndoSnackbar from './components/common/UndoSnackbar.jsx';
 import CartSwitchBanner from './components/cart/CartSwitchBanner.jsx';
 import StickyTiffinBar from './components/cart/StickyTiffinBar.jsx';
 import OrderNotificationWatcher from './components/order/OrderNotificationWatcher.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
+import ResetPasswordPage from './pages/ResetPasswordPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import CreateCafePage from './pages/CreateCafePage.jsx';
 import CafeDashboardPage from './pages/CafeDashboardPage.jsx';
@@ -22,8 +29,11 @@ import FoodDetailPage from './pages/FoodDetailPage.jsx';
 import CartPage from './pages/CartPage.jsx';
 import OrderHistoryPage from './pages/OrderHistoryPage.jsx';
 import OrderDetailPage from './pages/OrderDetailPage.jsx';
+import AddressesPage from './pages/AddressesPage.jsx';
+import DriverDashboardPage from './pages/DriverDashboardPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import FeedbackPage from './pages/FeedbackPage.jsx';
+import CommunityPage from './pages/CommunityPage.jsx';
 
 function OwnerSectionRoute({ section }) {
   return (
@@ -36,13 +46,17 @@ function OwnerSectionRoute({ section }) {
 function App() {
   return (
     <ThemeProvider>
+      <LanguageProvider>
+      <UndoSnackbarProvider>
       <AuthProvider>
-        <CafeProvider>
+        <SocketProvider>
+          <CafeProvider>
           <CartProvider>
             <LocationProvider>
               <OwnerSidebarProvider>
                 <div className="app-shell">
                   <Navbar />
+                  <PwaStatusBanner />
                   <CartSwitchBanner />
                   <OrderNotificationWatcher />
                   <main className="app-main">
@@ -50,6 +64,9 @@ function App() {
                       <Route path="/" element={<HomePage />} />
                       <Route path="/login" element={<LoginPage />} />
                       <Route path="/register" element={<RegisterPage />} />
+                      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                      <Route path="/reset-password" element={<ResetPasswordPage />} />
+                      <Route path="/driver/signup" element={<RegisterPage defaultRole="DRIVER" />} />
 
                       {/* Public storefront & discovery */}
                       <Route path="/browse" element={<BrowsePage />} />
@@ -72,6 +89,24 @@ function App() {
                         element={
                           <ProtectedRoute>
                             <OrderDetailPage />
+                          </ProtectedRoute>
+                        }
+                      />
+
+                      <Route
+                        path="/addresses"
+                        element={
+                          <ProtectedRoute>
+                            <AddressesPage />
+                          </ProtectedRoute>
+                        }
+                      />
+
+                      <Route
+                        path="/driver"
+                        element={
+                          <ProtectedRoute roles={['DRIVER']}>
+                            <DriverDashboardPage />
                           </ProtectedRoute>
                         }
                       />
@@ -119,15 +154,20 @@ function App() {
 
                       <Route path="/admin" element={<AdminDashboardPage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
+                      <Route path="/community" element={<CommunityPage />} />
                     </Routes>
                   </main>
                   <StickyTiffinBar />
+                  <UndoSnackbar />
                 </div>
               </OwnerSidebarProvider>
             </LocationProvider>
           </CartProvider>
-        </CafeProvider>
+          </CafeProvider>
+        </SocketProvider>
       </AuthProvider>
+      </UndoSnackbarProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

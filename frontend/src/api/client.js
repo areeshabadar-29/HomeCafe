@@ -16,9 +16,26 @@ const client = axios.create({
 // can read localStorage. It's lost on a hard refresh, which is exactly
 // what the silent-refresh-on-load flow in AuthContext is for.
 let accessToken = null;
+const tokenListeners = new Set();
+
+function getAccessToken() {
+  return accessToken;
+}
 
 function setAccessToken(token) {
   accessToken = token;
+  tokenListeners.forEach((fn) => {
+    try {
+      fn(token);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+function subscribeAccessToken(listener) {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
 }
 
 client.interceptors.request.use((config) => {
@@ -60,4 +77,4 @@ client.interceptors.response.use(
 );
 
 export default client;
-export { setAccessToken, setRefreshHandler };
+export { getAccessToken, setAccessToken, subscribeAccessToken, setRefreshHandler };

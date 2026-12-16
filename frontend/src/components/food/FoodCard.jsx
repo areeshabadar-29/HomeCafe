@@ -1,10 +1,22 @@
 import { useState, useEffect } from 'react';
 import { formatCurrency } from '../../utils/format';
 
-function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete }) {
+function FoodCard({
+  food,
+  onEdit,
+  onToggleEnabled,
+  onToggleAvailableToday,
+  onSetSurplusDeal,
+  onDuplicate,
+  onQuantityChange,
+  onDelete,
+}) {
   const [quantity, setQuantity] = useState(String(food.availableQuantity));
   const [savingQuantity, setSavingQuantity] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [surplusPickerOpen, setSurplusPickerOpen] = useState(false);
+  const [savingSurplus, setSavingSurplus] = useState(false);
 
   useEffect(() => {
     setQuantity(String(food.availableQuantity));
@@ -29,7 +41,42 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
   }
 
   const currentQty = Number(food.availableQuantity ?? 0);
+  const isAvailableToday = Boolean(food.isEnabled && currentQty > 0);
   const restockTarget = Number(food.dailyCapacity || 0) > 0 ? Number(food.dailyCapacity) : 10;
+
+  async function handleOneTapAvailability() {
+    setSavingQuantity(true);
+    try {
+      if (onToggleAvailableToday) {
+        await onToggleAvailableToday(food, !isAvailableToday);
+      } else {
+        await onQuantityChange(food.id, isAvailableToday ? 0 : restockTarget);
+      }
+    } finally {
+      setSavingQuantity(false);
+    }
+  }
+
+  async function handleDuplicateClick() {
+    if (!onDuplicate) return;
+    setDuplicating(true);
+    try {
+      await onDuplicate(food);
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
+  async function handleSurplusSelect(discountPercent) {
+    if (!onSetSurplusDeal) return;
+    setSavingSurplus(true);
+    try {
+      await onSetSurplusDeal(food, discountPercent, 3);
+      setSurplusPickerOpen(false);
+    } finally {
+      setSavingSurplus(false);
+    }
+  }
 
   return (
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
@@ -49,8 +96,39 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
       <div className="food-card__body">
         <header className="food-card__header">
           <h3>{food.name}</h3>
-          <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
+          <div className="food-card__price-group">
+            {food.isSurplusActive ? (
+              <>
+                <span className="food-card__price-strike tabular-nums">
+                  {formatCurrency(food.originalPrice ?? food.price)}
+                </span>
+                <strong className="tabular-nums food-card__price-surplus">
+                  {formatCurrency(food.effectivePrice)}
+                </strong>
+              </>
+            ) : (
+              <strong className="tabular-nums">{formatCurrency(food.price)}</strong>
+            )}
+          </div>
         </header>
+
+        {food.isSurplusActive && (
+          <div className="surplus-active-strip">
+            <span className="surplus-pill">
+              −{food.surplusDiscountPercent}% Surplus deal (3h)
+            </span>
+            {onSetSurplusDeal && (
+              <button
+                type="button"
+                className="surplus-clear-link"
+                disabled={savingSurplus}
+                onClick={() => handleSurplusSelect(0)}
+              >
+                {savingSurplus ? 'Ending…' : 'End deal'}
+              </button>
+            )}
+          </div>
+        )}
 
         <p className="food-card__meta">
           {food.categoryName || 'Uncategorised'}
@@ -100,32 +178,72 @@ function FoodCard({ food, onEdit, onToggleEnabled, onQuantityChange, onDelete })
             </div>
           </div>
 
-          {currentQty > 0 ? (
-            <button
-              type="button"
-              className="button--danger btn-compact stock-soldout-btn"
-              disabled={savingQuantity}
-              onClick={() => commitQuantity(0)}
-            >
-              Sold out
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-forest btn-compact stock-soldout-btn"
-              disabled={savingQuantity}
-              onClick={() => commitQuantity(restockTarget)}
-            >
-              Restock ({restockTarget})
-            </button>
-          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isAvailableToday}
+            className={`btn-compact stock-soldout-btn ${
+              isAvailableToday ? 'btn-forest' : 'button--danger'
+            }`}
+            disabled={savingQuantity}
+            onClick={handleOneTapAvailability}
+          >
+            {isAvailableToday ? 'Available today ✓' : 'Sold out'}
+          </button>
         </div>
         {savingQuantity && <small className="cafe-card__meta">Saving stock…</small>}
+
+        {surplusPickerOpen && onSetSurplusDeal && (
+          <div className="surplus-picker-bar" role="group" aria-label="Choose surplus discount">
+            <span className="cafe-card__meta" style={{ margin: 0 }}>
+              End-of-day discount (3 hrs):
+            </span>
+            {[30, 40, 50].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="browse-pill-chip"
+                disabled={savingSurplus}
+                onClick={() => handleSurplusSelect(pct)}
+              >
+                −{pct}%
+              </button>
+            ))}
+            <button
+              type="button"
+              className="surplus-clear-link"
+              disabled={savingSurplus}
+              onClick={() => setSurplusPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         <div className="food-card__actions">
           <button type="button" onClick={() => onEdit(food)}>
             Edit
           </button>
+          {onSetSurplusDeal && !food.isSurplusActive && (
+            <button
+              type="button"
+              className="button--secondary"
+              disabled={savingSurplus}
+              onClick={() => setSurplusPickerOpen((v) => !v)}
+            >
+              Surplus deal
+            </button>
+          )}
+          {onDuplicate && (
+            <button
+              type="button"
+              disabled={duplicating}
+              onClick={handleDuplicateClick}
+              className="button--secondary"
+            >
+              {duplicating ? 'Copying…' : 'Duplicate'}
+            </button>
+          )}
           <button type="button" onClick={() => onToggleEnabled(food)} className="button--secondary">
             {food.isEnabled ? 'Hide' : 'Show'}
           </button>

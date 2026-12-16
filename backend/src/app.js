@@ -20,6 +20,12 @@ const publicFoodRoutes = require('./routes/publicFood.routes');
 const orderRoutes = require('./routes/order.routes');
 const adminRoutes = require('./routes/admin.routes');
 const feedbackRoutes = require('./routes/feedback.routes');
+const addressRoutes = require('./routes/address.routes');
+const driverRoutes = require('./routes/driver.routes');
+const notificationRoutes = require('./routes/notification.routes');
+const chatRoutes = require('./routes/chat.routes');
+const aiRoutes = require('./routes/ai.routes');
+const communityRoutes = require('./routes/community.routes');
 const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
@@ -68,9 +74,13 @@ if (env.nodeEnv === 'development') {
 app.use(
   rateLimit({
     windowMs: env.rateLimit.windowMs,
-    max: env.rateLimit.max,
+    max: env.nodeEnv === 'development' ? Math.max(env.rateLimit.max, 3000) : env.rateLimit.max,
     standardHeaders: true,
     legacyHeaders: false,
+    message: {
+      success: false,
+      message: 'Too many requests in a short time. Please wait a moment and try again.',
+    },
   })
 );
 
@@ -93,6 +103,12 @@ app.use('/api/foods', publicFoodRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/addresses', addressRoutes);
+app.use('/api/drivers', driverRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/community', communityRoutes);
 
 // --- Serve built React frontend + SPA fallback ---
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');

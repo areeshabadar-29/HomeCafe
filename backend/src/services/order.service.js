@@ -10,8 +10,12 @@ const {
   isCustomerTransitionAllowed,
 } = require('../constants/orderStatus');
 const subscriptionService = require('./subscription.service');
+const notificationService = require('./notification.service');
+const { emitOrderStatus } = require('../config/socket');
+const { PAYMENT_STATUS } = require('../constants/payment');
+const { getPaymentProviderForMethod, getPaymentProviderByName } = require('../payments');
 
-const { parseCustomizationConfig } = require('./food.service');
+const { parseCustomizationConfig, computeFoodPricing } = require('./food.service');
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -45,11 +49,20 @@ function toPublicOrder(order) {
     orderNumber: order.orderNumber || 101,
     status: order.status,
     fulfillmentType: order.fulfillmentType,
+    paymentMethod: order.paymentMethod || 'CASH_ON_DELIVERY',
+    paymentStatus: order.paymentStatus || PAYMENT_STATUS.PENDING,
+    paymentProvider: order.paymentProvider || 'COD',
+    paymentReference: order.paymentReference || null,
+    paidAt: order.paidAt || null,
     deliveryAddress: order.deliveryAddress,
+    deliveryLat: order.deliveryLat ?? null,
+    deliveryLng: order.deliveryLng ?? null,
+    deliveryNote: order.deliveryNote || null,
     deliverySlot: order.deliverySlot || null,
     scheduledDate: order.scheduledDate || null,
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount || 0),
+    deliveryFee: Number(order.deliveryFee || 0),
     total: Number(order.total),
     promoCode: order.promoCode || null,
     notes: order.notes,
@@ -102,6 +115,32 @@ function toPublicOrder(order) {
           createdAt: order.reviews[0].createdAt,
         }
       : null,
+    delivery: order.deliveryAssignment
+      ? {
+          id: order.deliveryAssignment.id,
+          status: order.deliveryAssignment.status,
+          deliveryFee: Number(order.deliveryAssignment.deliveryFee || 0),
+          proposedFee:
+            order.deliveryAssignment.proposedFee != null
+              ? Number(order.deliveryAssignment.proposedFee)
+              : null,
+          feeStatus: order.deliveryAssignment.feeStatus || 'AGREED',
+          assignedAt: order.deliveryAssignment.assignedAt,
+          pickedUpAt: order.deliveryAssignment.pickedUpAt || null,
+          deliveredAt: order.deliveryAssignment.deliveredAt || null,
+          driver: order.deliveryAssignment.driver
+            ? {
+                id: order.deliveryAssignment.driver.id,
+                name: order.deliveryAssignment.driver.name,
+                phone: order.deliveryAssignment.driver.phone || null,
+                vehicleType: order.deliveryAssignment.driver.driverProfile?.vehicleType || null,
+                plateNumber: order.deliveryAssignment.driver.driverProfile?.plateNumber || null,
+                lastLat: order.deliveryAssignment.driver.driverProfile?.lastLat ?? null,
+                lastLng: order.deliveryAssignment.driver.driverProfile?.lastLng ?? null,
+              }
+            : null,
+        }
+      : null,
   };
 }
 
@@ -131,6 +170,20 @@ const ORDER_INCLUDE = {
     },
   },
   reviews: { orderBy: [{ createdAt: 'desc' }] },
+  deliveryAssignment: {
+    include: {
+      driver: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          driverProfile: {
+            select: { vehicleType: true, plateNumber: true, lastLat: true, lastLng: true },
+          },
+        },
+      },
+    },
+  },
 };
 
 function resolveItemCustomizations(food, requested = {}) {
@@ -178,12 +231,32 @@ function resolveItemCustomizations(food, requested = {}) {
 
 async function createOrder(
   customerId,
-  { cafeId, items, fulfillmentType, deliveryAddress, deliverySlot, scheduledDate, notes, promoCode }
+  {
+    cafeId,
+    items,
+    fulfillmentType,
+    paymentMethod,
+    addressId,
+    deliveryAddress,
+    deliveryLat,
+    deliveryLng,
+    deliveryNote,
+    deliverySlot,
+    scheduledDate,
+    notes,
+    promoCode,
+  }
 ) {
-  const cafe = await prisma.cafe.findUnique({
-    where: { id: cafeId },
-    include: { subscription: true },
-  });
+  const [cafe, customerRecord] = await Promise.all([
+    prisma.cafe.findUnique({
+      where: { id: cafeId },
+      include: { subscription: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: customerId },
+      select: { defaultPaymentMethod: true },
+    }),
+  ]);
 
   if (!cafe || !cafe.isActive || cafe.status !== CAFE_STATUS.APPROVED) {
     throw ApiError.notFound('Café not found or currently unavailable');
@@ -195,6 +268,29 @@ async function createOrder(
   if (fulfillmentType === 'PICKUP' && !cafe.supportsPickup) {
     throw ApiError.badRequest('This café does not offer pickup');
   }
+
+  let resolvedDeliveryAddress = fulfillmentType === 'DELIVERY' ? deliveryAddress || null : null;
+  let resolvedDeliveryLat = fulfillmentType === 'DELIVERY' ? deliveryLat ?? null : null;
+  let resolvedDeliveryLng = fulfillmentType === 'DELIVERY' ? deliveryLng ?? null : null;
+  let resolvedDeliveryNote = fulfillmentType === 'DELIVERY' ? deliveryNote || null : null;
+
+  if (fulfillmentType === 'DELIVERY' && addressId) {
+    const savedAddress = await prisma.address.findUnique({ where: { id: addressId } });
+    if (!savedAddress || savedAddress.userId !== customerId) {
+      throw ApiError.forbidden('Selected delivery address does not belong to your account');
+    }
+    resolvedDeliveryAddress = savedAddress.addressText;
+    resolvedDeliveryLat = savedAddress.lat ?? resolvedDeliveryLat;
+    resolvedDeliveryLng = savedAddress.lng ?? resolvedDeliveryLng;
+    resolvedDeliveryNote = resolvedDeliveryNote || savedAddress.deliveryNote || null;
+  }
+
+  if (fulfillmentType === 'DELIVERY' && !resolvedDeliveryAddress) {
+    throw ApiError.badRequest('A delivery address is required for delivery orders');
+  }
+
+  const resolvedPaymentMethod =
+    paymentMethod || customerRecord?.defaultPaymentMethod || 'CASH_ON_DELIVERY';
 
   const todayKey = getLocalDateKey();
   const targetDate = scheduledDate || todayKey;
@@ -243,6 +339,23 @@ async function createOrder(
   }
 
   const order = await prisma.$transaction(async (tx) => {
+    // 0. Enforce optional daily order limit per scheduled date
+    if (cafe.dailyOrderLimit != null && cafe.dailyOrderLimit > 0) {
+      const ordersForDate = await tx.order.count({
+        where: {
+          cafeId,
+          scheduledDate: targetDate,
+          status: { notIn: [ORDER_STATUS.CANCELLED, ORDER_STATUS.REJECTED] },
+        },
+      });
+      if (ordersForDate >= cafe.dailyOrderLimit) {
+        const dayText = targetDate === todayKey ? 'today' : targetDate;
+        throw ApiError.conflict(
+          `${cafe.name} has reached its daily order limit (${cafe.dailyOrderLimit}) for ${dayText}. Pick another date or try another kitchen.`
+        );
+      }
+    }
+
     const foodById = new Map();
 
     // 1. Validate availability and atomically decrement stock per foodId
@@ -274,7 +387,8 @@ async function createOrder(
     for (const item of items) {
       const food = foodById.get(item.foodId);
       const { extrasTotal, serialized } = resolveItemCustomizations(food, item.customizations);
-      const unitPrice = round2(Number(food.price) + extrasTotal);
+      const { effectivePrice } = computeFoodPricing(food);
+      const unitPrice = round2(Number(effectivePrice ?? food.price) + extrasTotal);
       const lineTotal = round2(unitPrice * item.quantity);
       subtotal += lineTotal;
 
@@ -291,22 +405,41 @@ async function createOrder(
     const discountAmount = activePromo
       ? round2((subtotal * activePromo.discountPercent) / 100)
       : 0;
-    const total = round2(Math.max(0, subtotal - discountAmount));
+    const deliveryFee =
+      fulfillmentType === 'DELIVERY' ? round2(Number(cafe.defaultDeliveryFee || 0)) : 0;
+    const total = round2(Math.max(0, subtotal - discountAmount) + deliveryFee);
 
     const existingCount = await tx.order.count({ where: { cafeId } });
+    const initialStatus = cafe.autoAcceptOrders ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.PLACED;
+    const provider = getPaymentProviderForMethod(resolvedPaymentMethod);
+    const paymentIntent = await provider.createIntent({
+      amount: total,
+      currency: 'PKR',
+      method: resolvedPaymentMethod,
+      customerId,
+    });
 
     return tx.order.create({
       data: {
         orderNumber: 101 + existingCount,
         customerId,
         cafeId,
-        status: ORDER_STATUS.PLACED,
+        status: initialStatus,
         fulfillmentType,
-        deliveryAddress: fulfillmentType === 'DELIVERY' ? deliveryAddress : null,
+        paymentMethod: resolvedPaymentMethod,
+        paymentStatus: paymentIntent.status,
+        paymentProvider: paymentIntent.provider,
+        paymentReference: paymentIntent.reference,
+        paidAt: paymentIntent.paidAt || null,
+        deliveryAddress: resolvedDeliveryAddress,
+        deliveryLat: resolvedDeliveryLat,
+        deliveryLng: resolvedDeliveryLng,
+        deliveryNote: resolvedDeliveryNote,
         deliverySlot: deliverySlot || null,
         scheduledDate: targetDate,
         subtotal,
         discountAmount,
+        deliveryFee,
         total,
         promoCode: activePromo ? activePromo.code : null,
         notes,
@@ -316,7 +449,32 @@ async function createOrder(
     });
   });
 
-  return toPublicOrder(order);
+  const publicOrder = toPublicOrder(order);
+  const autoAccepted = publicOrder.status === ORDER_STATUS.ACCEPTED;
+
+  await notificationService.createNotification({
+    userId: cafe.ownerId,
+    type: 'ORDER_PLACED',
+    title: autoAccepted
+      ? `Auto-Accepted Order #${publicOrder.orderNumber}`
+      : `New Order #${publicOrder.orderNumber}`,
+    message: autoAccepted
+      ? `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}) — auto-accepted.`
+      : `${publicOrder.customer?.name || 'A customer'} placed a ${publicOrder.fulfillmentType.toLowerCase()} order (PKR ${publicOrder.total}).`,
+  });
+
+  if (autoAccepted) {
+    await notificationService.createNotification({
+      userId: customerId,
+      type: 'ORDER_STATUS',
+      title: `Order #${publicOrder.orderNumber} Accepted`,
+      message: `${cafe.name} automatically accepted your order.`,
+    });
+  }
+
+  emitOrderStatus(publicOrder, autoAccepted ? [cafe.ownerId, customerId] : [cafe.ownerId]);
+
+  return publicOrder;
 }
 
 async function getMyOrders(customerId) {
@@ -336,9 +494,10 @@ async function getOrderById(orderId, requestingUser) {
 
   const isCustomer = order.customerId === requestingUser.id;
   const isCafeOwner = order.cafe.ownerId === requestingUser.id;
+  const isAssignedDriver = order.deliveryAssignment?.driverId === requestingUser.id;
   const isAdmin = requestingUser.role === ROLES.SUPER_ADMIN;
 
-  if (!isCustomer && !isCafeOwner && !isAdmin) {
+  if (!isCustomer && !isCafeOwner && !isAssignedDriver && !isAdmin) {
     throw ApiError.forbidden('You do not have permission to view this order');
   }
 
@@ -357,6 +516,14 @@ async function cancelOrder(orderId, customerId) {
     throw ApiError.badRequest(`An order that is ${order.status} can no longer be cancelled`);
   }
 
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  const refundResult = await provider.refund({
+    reference: order.paymentReference,
+    amount: Number(order.total || 0),
+    currentStatus: order.paymentStatus,
+    reason: 'CUSTOMER_CANCELLED',
+  });
+
   const updated = await prisma.$transaction(async (tx) => {
     for (const item of order.items) {
       await tx.food.update({
@@ -367,12 +534,26 @@ async function cancelOrder(orderId, customerId) {
 
     return tx.order.update({
       where: { id: orderId },
-      data: { status: ORDER_STATUS.CANCELLED },
+      data: {
+        status: ORDER_STATUS.CANCELLED,
+        paymentStatus: refundResult.status,
+      },
       include: ORDER_INCLUDE,
     });
   });
 
-  return toPublicOrder(updated);
+  const publicOrder = toPublicOrder(updated);
+
+  await notificationService.createNotification({
+    userId: order.cafe.ownerId,
+    type: 'ORDER_CANCELLED',
+    title: `Order #${publicOrder.orderNumber} cancelled`,
+    message: `${order.customer?.name || 'Customer'} cancelled Order #${publicOrder.orderNumber}. Stock has been restored.`,
+  });
+
+  emitOrderStatus(publicOrder, [order.cafe.ownerId]);
+
+  return publicOrder;
 }
 
 // --- Owner Order Rail & Analytics (tenant-isolated to cafeId) ---
@@ -399,6 +580,37 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
     throw ApiError.badRequest(`Cannot move an order from ${order.status} to ${nextStatus}`);
   }
 
+  if (order.deliveryAssignment && nextStatus === ORDER_STATUS.DELIVERED) {
+    throw ApiError.badRequest(
+      'This order is assigned to a driver. The assigned driver updates pickup and delivery status.'
+    );
+  }
+
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  let paymentUpdates = {};
+  if (nextStatus === ORDER_STATUS.DELIVERED && order.paymentStatus !== PAYMENT_STATUS.PAID) {
+    const captured = await provider.capture({
+      reference: order.paymentReference,
+      amount: Number(order.total || 0),
+      currentStatus: order.paymentStatus,
+    });
+    paymentUpdates = {
+      paymentStatus: captured.status,
+      paymentReference: captured.reference,
+      paidAt: captured.paidAt,
+    };
+  } else if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
+    const refunded = await provider.refund({
+      reference: order.paymentReference,
+      amount: Number(order.total || 0),
+      currentStatus: order.paymentStatus,
+      reason: `ORDER_${nextStatus}`,
+    });
+    paymentUpdates = {
+      paymentStatus: refunded.status,
+    };
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     if (nextStatus === ORDER_STATUS.REJECTED || nextStatus === ORDER_STATUS.CANCELLED) {
       for (const item of order.items) {
@@ -411,12 +623,37 @@ async function updateCafeOrderStatus(cafeId, orderId, nextStatus) {
 
     return tx.order.update({
       where: { id: orderId },
-      data: { status: nextStatus },
+      data: {
+        status: nextStatus,
+        ...paymentUpdates,
+      },
       include: ORDER_INCLUDE,
     });
   });
 
-  return toPublicOrder(updated);
+  const publicOrder = toPublicOrder(updated);
+
+  const statusMessages = {
+    [ORDER_STATUS.ACCEPTED]: `Your order #${publicOrder.orderNumber} was accepted by ${order.cafe.name}.`,
+    [ORDER_STATUS.COOKING]: `${order.cafe.name} started cooking your order #${publicOrder.orderNumber}.`,
+    [ORDER_STATUS.READY]:
+      order.fulfillmentType === 'DELIVERY'
+        ? `Order #${publicOrder.orderNumber} is packed and ready for delivery!`
+        : `Order #${publicOrder.orderNumber} is hot and ready for pickup!`,
+    [ORDER_STATUS.DELIVERED]: `Order #${publicOrder.orderNumber} has been marked delivered.`,
+    [ORDER_STATUS.REJECTED]: `Order #${publicOrder.orderNumber} was declined by ${order.cafe.name}.`,
+  };
+
+  await notificationService.createNotification({
+    userId: order.customerId,
+    type: `ORDER_${nextStatus}`,
+    title: `Order #${publicOrder.orderNumber}: ${nextStatus}`,
+    message: statusMessages[nextStatus] || `Order #${publicOrder.orderNumber} is now ${nextStatus}.`,
+  });
+
+  emitOrderStatus(publicOrder, [order.cafe.ownerId]);
+
+  return publicOrder;
 }
 
 async function getCafeAnalytics(cafeId) {
@@ -546,6 +783,50 @@ async function getCafeAnalytics(cafeId) {
   };
 }
 
+async function confirmPaymentCollected(orderId, requestingUser) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
+  if (!order) {
+    throw ApiError.notFound('Order not found');
+  }
+
+  const isCafeOwner = order.cafe?.ownerId === requestingUser.id;
+  const isAssignedDriver = order.deliveryAssignment?.driverId === requestingUser.id;
+  const isAdmin = requestingUser.role === ROLES.SUPER_ADMIN;
+
+  if (!isCafeOwner && !isAssignedDriver && !isAdmin) {
+    throw ApiError.forbidden('Only the kitchen owner or assigned driver can confirm payment collection');
+  }
+
+  if (order.status === ORDER_STATUS.CANCELLED || order.status === ORDER_STATUS.REJECTED) {
+    throw ApiError.badRequest(`Cannot collect payment for a ${order.status} order`);
+  }
+
+  if (order.paymentStatus === PAYMENT_STATUS.PAID) {
+    return toPublicOrder(order);
+  }
+
+  const provider = getPaymentProviderByName(order.paymentProvider);
+  const captured = await provider.capture({
+    reference: order.paymentReference,
+    amount: Number(order.total || 0),
+    currentStatus: order.paymentStatus,
+  });
+
+  const updated = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      paymentStatus: captured.status,
+      paymentReference: captured.reference,
+      paidAt: captured.paidAt,
+    },
+    include: ORDER_INCLUDE,
+  });
+
+  const publicOrder = toPublicOrder(updated);
+  emitOrderStatus(publicOrder, [order.cafe.ownerId, order.customerId]);
+  return publicOrder;
+}
+
 module.exports = {
   createOrder,
   getMyOrders,
@@ -553,6 +834,7 @@ module.exports = {
   cancelOrder,
   listCafeOrders,
   updateCafeOrderStatus,
+  confirmPaymentCollected,
   getCafeAnalytics,
   toPublicOrder,
 };

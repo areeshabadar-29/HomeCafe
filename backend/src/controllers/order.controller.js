@@ -41,6 +41,11 @@ const getCafeAnalytics = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Café analytics', analytics);
 });
 
+const confirmPaymentCollected = asyncHandler(async (req, res) => {
+  const order = await orderService.confirmPaymentCollected(req.params.orderId, req.user);
+  sendSuccess(res, 200, 'Payment marked as paid', { order });
+});
+
 module.exports = {
   createOrder,
   listMyOrders,
@@ -48,5 +53,6 @@ module.exports = {
   cancelOrder,
   listCafeOrders,
   updateCafeOrderStatus,
+  confirmPaymentCollected,
   getCafeAnalytics,
 };

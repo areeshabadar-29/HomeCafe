@@ -2,6 +2,7 @@ import { createContext, useState, useEffect, useCallback } from 'react';
 import { getLocalDateKey } from '../utils/storefront';
 
 const STORAGE_KEY = 'homecafe_cart';
+const SAVED_TIFFINS_KEY = 'homecafe_saved_tiffins';
 
 function getEmptyCart() {
   return {
@@ -11,6 +12,39 @@ function getEmptyCart() {
     scheduledDate: getLocalDateKey(),
     items: [],
   };
+}
+
+function normalizeCartEntry(parsed) {
+  if (!parsed || !parsed.cafeId || !Array.isArray(parsed.items) || parsed.items.length === 0) {
+    return null;
+  }
+  const today = getLocalDateKey();
+  const validDate =
+    parsed.scheduledDate && parsed.scheduledDate >= today ? parsed.scheduledDate : today;
+  const items = parsed.items.map((item) => ({
+    ...item,
+    itemKey: item.itemKey || `${item.foodId}::base`,
+  }));
+  return {
+    cafeId: parsed.cafeId,
+    cafeName: parsed.cafeName || 'Kitchen',
+    cafeSlug: parsed.cafeSlug || null,
+    scheduledDate: validDate,
+    items,
+    savedAt: parsed.savedAt || Date.now(),
+  };
+}
+
+function loadSavedTiffins() {
+  try {
+    const raw = localStorage.getItem(SAVED_TIFFINS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeCartEntry).filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 function loadFromStorage() {
@@ -43,6 +77,7 @@ const CartContext = createContext(null);
 
 function CartProvider({ children }) {
   const [cart, setCart] = useState(loadFromStorage);
+  const [savedTiffins, setSavedTiffins] = useState(loadSavedTiffins);
   const [pendingSwitch, setPendingSwitch] = useState(null);
 
   useEffect(() => {
@@ -52,6 +87,14 @@ function CartProvider({ children }) {
       // Ignore storage errors
     }
   }, [cart]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_TIFFINS_KEY, JSON.stringify(savedTiffins));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [savedTiffins]);
 
   const applyAddItem = useCallback((food, quantity, replaceExisting, explicitDate) => {
     setCart((prev) => {
@@ -130,14 +173,113 @@ function CartProvider({ children }) {
 
   const confirmCafeSwitch = useCallback(() => {
     if (!pendingSwitch) return;
-    applyAddItem(
-      pendingSwitch.food,
-      pendingSwitch.quantity,
-      true,
-      pendingSwitch.explicitDate
-    );
+    const { food, quantity, explicitDate } = pendingSwitch;
+
+    // 1. Save the current kitchen's non-empty tiffin so the user never loses it
+    const currentSnapshot = normalizeCartEntry({ ...cart, savedAt: Date.now() });
+    const existingNextTiffin = savedTiffins.find((t) => t.cafeId === food.cafeId) || null;
+
+    setSavedTiffins((prev) => {
+      const withoutNext = prev.filter((t) => t.cafeId !== food.cafeId);
+      if (!currentSnapshot) return withoutNext;
+      return [
+        currentSnapshot,
+        ...withoutNext.filter((t) => t.cafeId !== currentSnapshot.cafeId),
+      ];
+    });
+
+    // 2. If the user already had a saved tiffin for the newly selected kitchen, resume it and add the dish
+    if (existingNextTiffin) {
+      setCart(() => {
+        const itemKey = food.itemKey || `${food.id}::base`;
+        const maxStock = food.availableQuantity ?? Infinity;
+        const totalOtherVariants = existingNextTiffin.items
+          .filter((i) => i.foodId === food.id && i.itemKey !== itemKey)
+          .reduce((sum, i) => sum + i.quantity, 0);
+        const maxForThisLine = Math.max(0, maxStock - totalOtherVariants);
+        const existing = existingNextTiffin.items.find((i) => i.itemKey === itemKey);
+        const nextQuantity = Math.min((existing?.quantity || 0) + quantity, maxForThisLine);
+
+        const nextItems =
+          nextQuantity <= 0
+            ? existingNextTiffin.items
+            : existing
+              ? existingNextTiffin.items.map((item) =>
+                  item.itemKey === itemKey
+                    ? { ...item, quantity: nextQuantity, maxQuantity: maxStock, price: Number(food.price) }
+                    : item
+                )
+              : [
+                  ...existingNextTiffin.items,
+                  {
+                    itemKey,
+                    foodId: food.id,
+                    name: food.name,
+                    price: Number(food.price),
+                    basePrice: Number(food.basePrice ?? food.price),
+                    imageUrl: food.imageUrl,
+                    quantity: nextQuantity,
+                    maxQuantity: maxStock,
+                    customizations: food.customizations || null,
+                    customizationPayload: food.customizationPayload || undefined,
+                  },
+                ];
+
+        return {
+          cafeId: existingNextTiffin.cafeId,
+          cafeName: existingNextTiffin.cafeName,
+          cafeSlug: food.cafeSlug || existingNextTiffin.cafeSlug || null,
+          scheduledDate: explicitDate || existingNextTiffin.scheduledDate || getLocalDateKey(),
+          items: nextItems,
+        };
+      });
+    } else {
+      applyAddItem(food, quantity, true, explicitDate);
+    }
+
     setPendingSwitch(null);
-  }, [pendingSwitch, applyAddItem]);
+  }, [pendingSwitch, cart, savedTiffins, applyAddItem]);
+
+  const switchToSavedTiffin = useCallback(
+    (targetCafeId) => {
+      const target = savedTiffins.find((t) => t.cafeId === targetCafeId);
+      if (!target) return;
+      const currentSnapshot = normalizeCartEntry({ ...cart, savedAt: Date.now() });
+
+      setSavedTiffins((prev) => {
+        const remaining = prev.filter((t) => t.cafeId !== targetCafeId);
+        if (!currentSnapshot || currentSnapshot.cafeId === targetCafeId) {
+          return remaining;
+        }
+        return [
+          currentSnapshot,
+          ...remaining.filter((t) => t.cafeId !== currentSnapshot.cafeId),
+        ];
+      });
+
+      setCart({
+        cafeId: target.cafeId,
+        cafeName: target.cafeName,
+        cafeSlug: target.cafeSlug,
+        scheduledDate: target.scheduledDate >= getLocalDateKey() ? target.scheduledDate : getLocalDateKey(),
+        items: target.items,
+      });
+    },
+    [cart, savedTiffins]
+  );
+
+  const removeSavedTiffin = useCallback((targetCafeId) => {
+    setSavedTiffins((prev) => prev.filter((t) => t.cafeId !== targetCafeId));
+  }, []);
+
+  const restoreSavedTiffin = useCallback((tiffin) => {
+    const normalized = normalizeCartEntry(tiffin);
+    if (!normalized) return;
+    setSavedTiffins((prev) => [
+      normalized,
+      ...prev.filter((t) => t.cafeId !== normalized.cafeId),
+    ]);
+  }, []);
 
   const cancelCafeSwitch = useCallback(() => {
     setPendingSwitch(null);
@@ -220,10 +362,14 @@ function CartProvider({ children }) {
     itemCount,
     subtotal,
     isEmpty: cart.items.length === 0,
+    savedTiffins,
     pendingSwitch,
     addItem,
     confirmCafeSwitch,
     cancelCafeSwitch,
+    switchToSavedTiffin,
+    removeSavedTiffin,
+    restoreSavedTiffin,
     updateQuantity,
     removeItem,
     setScheduledDate,

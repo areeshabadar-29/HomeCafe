@@ -6,15 +6,16 @@ import StarRating from './StarRating.jsx';
 import { formatDate } from '../../utils/format';
 
 const CATEGORY_LABELS = {
-  FEATURE_REQUEST: 'Change / Feature Request',
-  SUGGESTION: 'App Review & Suggestion',
+  FEATURE_REQUEST: 'Feature Request',
+  SUGGESTION: 'Suggestion',
   BUG: 'Bug Report',
   PRAISE: 'Praise',
 };
 
 const ROLE_LABELS = {
   CUSTOMER: 'Customer',
-  CAFE_OWNER: 'Kitchen Owner',
+  CAFE_OWNER: 'Home Chef',
+  DRIVER: 'Driver',
   SUPER_ADMIN: 'Admin',
 };
 
@@ -29,6 +30,7 @@ function AppFeedbackBox({ maxVisible = 6, compact = false }) {
 
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(!compact);
   const [category, setCategory] = useState('FEATURE_REQUEST');
   const [rating, setRating] = useState(5);
   const [message, setMessage] = useState('');
@@ -65,7 +67,7 @@ function AppFeedbackBox({ maxVisible = 6, compact = false }) {
       setEntries((prev) => [created, ...prev]);
       setMessage('');
       setRating(5);
-      setNotice('Thank you! Your app feedback and requested changes have been saved.');
+      setNotice('Thank you! Your feedback has been saved.');
     } catch (err) {
       const details = err.response?.data?.details;
       setError(details?.[0]?.message || err.response?.data?.message || 'Could not send feedback.');
@@ -76,58 +78,100 @@ function AppFeedbackBox({ maxVisible = 6, compact = false }) {
 
   const visibleEntries = maxVisible ? entries.slice(0, maxVisible) : entries;
 
+  if (compact && !expanded) {
+    return (
+      <section className="panel-card feedback-compact-bar" aria-label="App feedback">
+        <div className="feedback-compact-bar__head">
+          <div>
+            <strong style={{ fontSize: '0.98rem' }}>Help improve HomeCafe</strong>
+            <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
+              Share an idea, report an issue, or read {entries.length}{' '}
+              {entries.length === 1 ? 'community note' : 'community notes'}.
+            </p>
+          </div>
+          <div className="feedback-compact-bar__actions">
+            <button
+              type="button"
+              className="btn-forest btn-compact"
+              onClick={() => setExpanded(true)}
+            >
+              Share feedback
+            </button>
+            <Link to="/feedback" className="button--secondary btn-compact">
+              View all ({entries.length})
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={`feedback-box ${compact ? 'feedback-box--compact' : ''}`}>
       <div className="feedback-box__grid">
-        <div className="panel-card">
-          <h2>App feedback &amp; change requests</h2>
-          <p className="cafe-card__meta">
-            Customers and kitchen owners can rate the HomeCafe app and request improvements or new
-            features.
+        <div className="panel-card feedback-card">
+          <div className="section-header" style={{ marginBottom: '4px' }}>
+            <h2 style={{ margin: 0, fontSize: '1.08rem' }}>Share feedback</h2>
+            {compact && (
+              <button
+                type="button"
+                className="notif-panel__close"
+                aria-label="Collapse feedback box"
+                onClick={() => setExpanded(false)}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <p className="cafe-card__meta" style={{ margin: '0 0 10px' }}>
+            Rate HomeCafe or suggest a feature you want next.
           </p>
 
           {!isAuthenticated ? (
             <div className="feedback-login-prompt">
-              <p>
-                Sign in as a customer or kitchen owner to submit a review or request a change.
-              </p>
-              <Link to="/login" className="btn-primary">
+              <p style={{ margin: '0 0 8px' }}>Sign in to post feedback or feature requests.</p>
+              <Link to="/login" className="btn-primary btn-compact">
                 Sign in to share feedback
               </Link>
             </div>
           ) : (
-            <form onSubmit={handleSubmit}>
-              <p className="cafe-card__meta" style={{ marginTop: '0.6rem' }}>
-                Posting as <strong>{user.name}</strong> ({ROLE_LABELS[user.role] || user.role})
-              </p>
+            <form onSubmit={handleSubmit} className="feedback-form-compact">
+              <div className="feedback-form-compact__row">
+                <div>
+                  <label htmlFor="fb-category" style={{ marginTop: 0 }}>
+                    Category
+                  </label>
+                  <select
+                    id="fb-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    <option value="FEATURE_REQUEST">Feature request</option>
+                    <option value="SUGGESTION">App suggestion</option>
+                    <option value="BUG">Report a bug</option>
+                    <option value="PRAISE">Praise</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="fb-rating" style={{ marginTop: 0 }}>
+                    Rating ({ROLE_LABELS[user.role] || 'User'})
+                  </label>
+                  <StarRating
+                    id="fb-rating"
+                    label="Rate the HomeCafe app"
+                    value={rating}
+                    onChange={setRating}
+                  />
+                </div>
+              </div>
 
-              <label htmlFor="fb-category">Type of feedback</label>
-              <select
-                id="fb-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="FEATURE_REQUEST">Ask for a change / feature</option>
-                <option value="SUGGESTION">General app review / suggestion</option>
-                <option value="BUG">Report a problem</option>
-                <option value="PRAISE">Share what you love</option>
-              </select>
-
-              <label htmlFor="fb-rating">Rate the HomeCafe app</label>
-              <StarRating
-                id="fb-rating"
-                label="Rate the HomeCafe app"
-                value={rating}
-                onChange={setRating}
-              />
-
-              <label htmlFor="fb-message">Your review or requested change</label>
+              <label htmlFor="fb-message">Message</label>
               <textarea
                 id="fb-message"
-                rows={3}
+                rows={2}
                 required
                 minLength={5}
-                placeholder="Tell us what works well or what changes you want added to HomeCafe…"
+                placeholder="What works well or what should we improve?"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
               />
@@ -139,16 +183,18 @@ function AppFeedbackBox({ maxVisible = 6, compact = false }) {
               )}
               {notice && <p className="form-notice">{notice}</p>}
 
-              <button type="submit" disabled={submitting} className="btn-forest">
-                {submitting ? 'Sending…' : 'Submit app feedback'}
+              <button type="submit" disabled={submitting} className="btn-forest btn-compact">
+                {submitting ? 'Sending…' : 'Send feedback'}
               </button>
             </form>
           )}
         </div>
 
-        <div className="panel-card">
-          <div className="section-header">
-            <h2>Community suggestions ({entries.length})</h2>
+        <div className="panel-card feedback-card">
+          <div className="section-header" style={{ marginBottom: '8px' }}>
+            <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
+              Community notes ({entries.length})
+            </h2>
             {compact && entries.length > maxVisible && (
               <Link to="/feedback" className="text-link">
                 View all →
@@ -159,24 +205,23 @@ function AppFeedbackBox({ maxVisible = 6, compact = false }) {
           {loading ? (
             <p className="cafe-card__meta">Loading feedback…</p>
           ) : visibleEntries.length === 0 ? (
-            <p className="cafe-card__meta">No feedback submitted yet. Be the first!</p>
+            <p className="cafe-card__meta">No feedback yet. Be the first!</p>
           ) : (
-            <ul className="feedback-list">
+            <ul className="feedback-list feedback-list--compact">
               {visibleEntries.map((item) => (
                 <li key={item.id} className="feedback-item">
                   <div className="feedback-item__top">
                     <div>
                       <strong>{item.authorName}</strong>{' '}
                       <span className="cafe-card__meta">
-                        · {ROLE_LABELS[item.userRole] || item.userRole} ·{' '}
-                        {CATEGORY_LABELS[item.category] || item.category}
+                        · {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     </div>
                     <StarRating value={item.rating} />
                   </div>
                   <p className="feedback-item__msg">{item.message}</p>
-                  <p className="cafe-card__meta">
-                    Status: <strong>{STATUS_LABELS[item.status] || item.status}</strong> ·{' '}
+                  <p className="cafe-card__meta" style={{ margin: 0 }}>
+                    <strong>{STATUS_LABELS[item.status] || item.status}</strong> ·{' '}
                     {formatDate(item.createdAt)}
                   </p>
                 </li>

@@ -22,6 +22,8 @@ function createMockPrisma() {
         phone: '+92 300 4112233',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -34,6 +36,8 @@ function createMockPrisma() {
         phone: '+92 321 5544332',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -46,6 +50,8 @@ function createMockPrisma() {
         phone: '+92 333 9988776',
         avatarUrl: null,
         role: 'CAFE_OWNER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -58,6 +64,8 @@ function createMockPrisma() {
         phone: '+92 301 7766554',
         avatarUrl: null,
         role: 'CUSTOMER',
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -100,6 +108,8 @@ function createMockPrisma() {
         cutoffTime: '22:30',
         supportsDelivery: true,
         supportsPickup: true,
+        autoAcceptOrders: false,
+        dailyOrderLimit: null,
         status: 'APPROVED',
         isActive: true,
         createdAt: now,
@@ -127,6 +137,8 @@ function createMockPrisma() {
         cutoffTime: '20:30',
         supportsDelivery: true,
         supportsPickup: true,
+        autoAcceptOrders: false,
+        dailyOrderLimit: null,
         status: 'APPROVED',
         isActive: true,
         createdAt: now,
@@ -154,6 +166,8 @@ function createMockPrisma() {
         cutoffTime: '21:00',
         supportsDelivery: false,
         supportsPickup: true,
+        autoAcceptOrders: false,
+        dailyOrderLimit: null,
         status: 'PENDING',
         isActive: true,
         createdAt: now,
@@ -480,6 +494,16 @@ function createMockPrisma() {
         createdAt: new Date(now.getTime() - 1000 * 60 * 120),
       },
     ],
+    driverProfiles: [],
+    driverCafeApprovals: [],
+    deliveryAssignments: [],
+    conversations: [],
+    messages: [],
+    notifications: [],
+    addresses: [],
+    favorites: [],
+    follows: [],
+    tiffinPasses: [],
   };
 
   function pick(obj, select) {
@@ -508,7 +532,7 @@ function createMockPrisma() {
       return typeof value === 'string' && value.toLowerCase().includes(String(cond.contains).toLowerCase());
     }
     if ('gt' in cond) {
-      if (cond.gt instanceof Date) return new Date(value) > cond.gt;
+      if (cond.gt instanceof Date) return Boolean(value) && new Date(value) > cond.gt;
       if (!(Number(value) > Number(cond.gt))) return false;
     }
     if ('gte' in cond) {
@@ -545,6 +569,37 @@ function createMockPrisma() {
       }
       if (key === 'cafeId_code' && modelName === 'promotion') {
         if (item.cafeId !== cond.cafeId || item.code !== cond.code) return false;
+        continue;
+      }
+      if (key === 'cafeId_driverProfileId' && modelName === 'driverCafeApproval') {
+        if (item.cafeId !== cond.cafeId || item.driverProfileId !== cond.driverProfileId) return false;
+        continue;
+      }
+      if (key === 'orderId_type' && modelName === 'conversation') {
+        if (item.orderId !== cond.orderId || item.type !== cond.type) return false;
+        continue;
+      }
+      if (key === 'userId_cafeId' && modelName === 'favorite') {
+        if (item.userId !== cond.userId || item.cafeId !== cond.cafeId) return false;
+        continue;
+      }
+      if (key === 'followerId_cafeId' && modelName === 'follow') {
+        if (item.followerId !== cond.followerId || item.cafeId !== cond.cafeId) return false;
+        continue;
+      }
+      if (modelName === 'order' && key === 'deliveryAssignment' && cond === null) {
+        const assigned = store.deliveryAssignments.some((a) => a.orderId === item.id);
+        if (assigned) return false;
+        continue;
+      }
+      if (modelName === 'conversation' && key === 'order' && cond) {
+        const ord = store.orders.find((o) => o.id === item.orderId);
+        if (!ord || !matchWhere(ord, cond, 'order')) return false;
+        continue;
+      }
+      if (modelName === 'message' && key === 'conversation' && cond) {
+        const conv = store.conversations.find((c) => c.id === item.conversationId);
+        if (!conv || !matchWhere(conv, cond, 'conversation')) return false;
         continue;
       }
       if (modelName === 'cafe' && key === 'owner' && cond) {
@@ -693,13 +748,102 @@ function createMockPrisma() {
     return out;
   }
 
+  function hydrateDriverProfile(profile, include) {
+    if (!profile) return null;
+    if (!include) return { ...profile };
+    const out = { ...profile };
+    if (include.user) {
+      const user = store.users.find((u) => u.id === profile.userId) || null;
+      out.user = user && include.user.select ? pick(user, include.user.select) : user ? { ...user } : null;
+    }
+    if (include.cafeApprovals) {
+      const list = store.driverCafeApprovals.filter((a) => a.driverProfileId === profile.id);
+      out.cafeApprovals = list.map((a) => {
+        const aOut = { ...a };
+        if (include.cafeApprovals.include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === a.cafeId) || null;
+          aOut.cafe =
+            cafe && include.cafeApprovals.include.cafe.select
+              ? pick(cafe, include.cafeApprovals.include.cafe.select)
+              : cafe;
+        }
+        return aOut;
+      });
+    }
+    return out;
+  }
+
+  function hydrateDeliveryAssignment(assignment, include) {
+    if (!assignment) return null;
+    if (!include) return { ...assignment };
+    const out = { ...assignment };
+    if (include.order) {
+      const order = store.orders.find((o) => o.id === assignment.orderId) || null;
+      out.order = order ? hydrateOrder(order, include.order.include) : null;
+    }
+    if (include.driver) {
+      const driver = store.users.find((u) => u.id === assignment.driverId) || null;
+      if (driver) {
+        const dOut = include.driver.select ? pick(driver, include.driver.select) : { ...driver };
+        if (include.driver.select?.driverProfile || include.driver.include?.driverProfile) {
+          const dp = store.driverProfiles.find((p) => p.userId === driver.id) || null;
+          const dpSel = include.driver.select?.driverProfile?.select;
+          dOut.driverProfile = dp && dpSel ? pick(dp, dpSel) : dp ? { ...dp } : null;
+        }
+        out.driver = dOut;
+      } else {
+        out.driver = null;
+      }
+    }
+    return out;
+  }
+
+  function hydrateConversation(conv, include) {
+    if (!conv) return null;
+    if (!include) return { ...conv };
+    const out = { ...conv };
+    if (include.order) {
+      const order = store.orders.find((o) => o.id === conv.orderId) || null;
+      out.order = order ? hydrateOrder(order, include.order.include) : null;
+    }
+    if (include.messages) {
+      let msgs = store.messages.filter((m) => m.conversationId === conv.id);
+      if (include.messages.orderBy) msgs = sortItems(msgs, include.messages.orderBy);
+      if (include.messages.take !== undefined) msgs = msgs.slice(0, include.messages.take);
+      out.messages = msgs.map((m) => hydrateMessage(m, include.messages.include));
+    }
+    return out;
+  }
+
+  function hydrateMessage(msg, include) {
+    if (!msg) return null;
+    if (!include) return { ...msg };
+    const out = { ...msg };
+    if (include.sender) {
+      const sender = store.users.find((u) => u.id === msg.senderId) || null;
+      out.sender =
+        sender && include.sender.select ? pick(sender, include.sender.select) : sender ? { ...sender } : null;
+    }
+    return out;
+  }
+
   function hydrateOrder(order, include) {
     if (!order) return null;
     if (!include) return { ...order };
     const out = { ...order };
     if (include.cafe) {
       const cafe = store.cafes.find((c) => c.id === order.cafeId) || null;
-      out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+      if (cafe) {
+        const cafeOut = include.cafe.select ? pick(cafe, include.cafe.select) : { ...cafe };
+        if (include.cafe.select?.owner || include.cafe.include?.owner) {
+          const owner = store.users.find((u) => u.id === cafe.ownerId) || null;
+          const ownerSel = include.cafe.select?.owner?.select || include.cafe.include?.owner?.select;
+          cafeOut.owner = owner && ownerSel ? pick(owner, ownerSel) : owner ? { ...owner } : null;
+        }
+        out.cafe = cafeOut;
+      } else {
+        out.cafe = null;
+      }
     }
     if (include.customer) {
       const customer = store.users.find((u) => u.id === order.customerId) || null;
@@ -724,6 +868,12 @@ function createMockPrisma() {
       let revs = store.reviews.filter((r) => r.orderId === order.id);
       if (include.reviews.orderBy) revs = sortItems(revs, include.reviews.orderBy);
       out.reviews = revs.map((r) => ({ ...r }));
+    }
+    if (include.deliveryAssignment) {
+      const da = store.deliveryAssignments.find((a) => a.orderId === order.id) || null;
+      out.deliveryAssignment = da
+        ? hydrateDeliveryAssignment(da, include.deliveryAssignment.include)
+        : null;
     }
     return out;
   }
@@ -750,6 +900,9 @@ function createMockPrisma() {
           phone: data.phone ?? null,
           avatarUrl: data.avatarUrl ?? null,
           role: data.role || 'CUSTOMER',
+          defaultPaymentMethod: data.defaultPaymentMethod || 'CASH_ON_DELIVERY',
+          passwordResetTokenHash: data.passwordResetTokenHash ?? null,
+          passwordResetExpiresAt: data.passwordResetExpiresAt ?? null,
           isActive: data.isActive ?? true,
           createdAt: ts,
           updatedAt: ts,
@@ -805,6 +958,8 @@ function createMockPrisma() {
           cutoffTime: data.cutoffTime ?? null,
           supportsDelivery: data.supportsDelivery ?? false,
           supportsPickup: data.supportsPickup ?? true,
+          autoAcceptOrders: data.autoAcceptOrders ?? false,
+          dailyOrderLimit: data.dailyOrderLimit ?? null,
           status: data.status || 'APPROVED',
           isActive: data.isActive ?? true,
           createdAt: ts,
@@ -888,6 +1043,8 @@ function createMockPrisma() {
           preparationTimeMinutes: data.preparationTimeMinutes ?? null,
           availableQuantity: data.availableQuantity ?? 0,
           dailyCapacity: data.dailyCapacity ?? data.availableQuantity ?? 0,
+          surplusDiscountPercent: data.surplusDiscountPercent ?? null,
+          surplusExpiresAt: data.surplusExpiresAt ?? null,
           customizationConfig: data.customizationConfig ?? null,
           isEnabled: data.isEnabled ?? true,
           createdAt: ts,
@@ -965,11 +1122,20 @@ function createMockPrisma() {
           cafeId: data.cafeId,
           status: data.status || 'PLACED',
           fulfillmentType: data.fulfillmentType || 'PICKUP',
+          paymentMethod: data.paymentMethod || 'CASH_ON_DELIVERY',
+          paymentStatus: data.paymentStatus || 'PENDING',
+          paymentProvider: data.paymentProvider || 'COD',
+          paymentReference: data.paymentReference ?? null,
+          paidAt: data.paidAt ?? null,
           deliveryAddress: data.deliveryAddress ?? null,
+          deliveryLat: data.deliveryLat ?? null,
+          deliveryLng: data.deliveryLng ?? null,
+          deliveryNote: data.deliveryNote ?? null,
           deliverySlot: data.deliverySlot ?? null,
           scheduledDate: data.scheduledDate ?? null,
           subtotal: Number(data.subtotal),
           discountAmount: Number(data.discountAmount ?? 0),
+          deliveryFee: Number(data.deliveryFee ?? 0),
           total: Number(data.total),
           promoCode: data.promoCode ?? null,
           notes: data.notes ?? null,
@@ -997,6 +1163,16 @@ function createMockPrisma() {
         if (idx === -1) throw new Error('Order not found');
         store.orders[idx] = { ...store.orders[idx], ...data, updatedAt: new Date() };
         return hydrateOrder(store.orders[idx], include);
+      },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (let i = 0; i < store.orders.length; i++) {
+          if (matchWhere(store.orders[i], where, 'order')) {
+            store.orders[i] = { ...store.orders[i], ...data, updatedAt: new Date() };
+            count++;
+          }
+        }
+        return { count };
       },
     },
 
@@ -1199,6 +1375,368 @@ function createMockPrisma() {
       },
     },
 
+    driverProfile: {
+      findUnique: async ({ where, include }) => {
+        const found = store.driverProfiles.find((p) => matchWhere(p, where, 'driverProfile'));
+        return hydrateDriverProfile(found, include);
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.driverProfiles.filter((p) => matchWhere(p, where, 'driverProfile'));
+        list = sortItems(list, orderBy);
+        return list.map((p) => hydrateDriverProfile(p, include));
+      },
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const profile = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          vehicleType: data.vehicleType || 'BIKE',
+          plateNumber: data.plateNumber || 'TEST-001',
+          approvalStatus: data.approvalStatus || 'PENDING',
+          isOnline: Boolean(data.isOnline),
+          lastLat: data.lastLat ?? null,
+          lastLng: data.lastLng ?? null,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.driverProfiles.push(profile);
+        return hydrateDriverProfile(profile, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.driverProfiles.findIndex((p) => matchWhere(p, where, 'driverProfile'));
+        if (idx === -1) throw new Error('DriverProfile not found');
+        store.driverProfiles[idx] = { ...store.driverProfiles[idx], ...data, updatedAt: new Date() };
+        return hydrateDriverProfile(store.driverProfiles[idx], include);
+      },
+    },
+
+    driverCafeApproval: {
+      findUnique: async ({ where }) => {
+        const found = store.driverCafeApprovals.find((a) =>
+          matchWhere(a, where, 'driverCafeApproval')
+        );
+        return found ? { ...found } : null;
+      },
+      upsert: async ({ where, create, update }) => {
+        const idx = store.driverCafeApprovals.findIndex((a) =>
+          matchWhere(a, where, 'driverCafeApproval')
+        );
+        if (idx !== -1) {
+          store.driverCafeApprovals[idx] = {
+            ...store.driverCafeApprovals[idx],
+            ...update,
+            updatedAt: new Date(),
+          };
+          return { ...store.driverCafeApprovals[idx] };
+        }
+        const ts = new Date();
+        const entry = {
+          id: crypto.randomUUID(),
+          cafeId: create.cafeId,
+          driverProfileId: create.driverProfileId,
+          status: create.status || 'APPROVED',
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.driverCafeApprovals.push(entry);
+        return { ...entry };
+      },
+    },
+
+    deliveryAssignment: {
+      findUnique: async ({ where, include }) => {
+        const found = store.deliveryAssignments.find((a) =>
+          matchWhere(a, where, 'deliveryAssignment')
+        );
+        return hydrateDeliveryAssignment(found, include);
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.deliveryAssignments.filter((a) =>
+          matchWhere(a, where, 'deliveryAssignment')
+        );
+        list = sortItems(list, orderBy);
+        return list.map((a) => hydrateDeliveryAssignment(a, include));
+      },
+      create: async ({ data, include }) => {
+        if (store.deliveryAssignments.some((a) => a.orderId === data.orderId)) {
+          const err = new Error('Unique constraint failed on DeliveryAssignment.orderId');
+          err.code = 'P2002';
+          throw err;
+        }
+        const entry = {
+          id: crypto.randomUUID(),
+          orderId: data.orderId,
+          driverId: data.driverId,
+          status: data.status || 'ASSIGNED',
+          deliveryFee: Number(data.deliveryFee ?? 0),
+          proposedFee: data.proposedFee != null ? Number(data.proposedFee) : null,
+          feeStatus: data.feeStatus || 'AGREED',
+          assignedAt: new Date(),
+          pickedUpAt: data.pickedUpAt ?? null,
+          deliveredAt: data.deliveredAt ?? null,
+        };
+        store.deliveryAssignments.push(entry);
+        return hydrateDeliveryAssignment(entry, include);
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.deliveryAssignments.findIndex((a) =>
+          matchWhere(a, where, 'deliveryAssignment')
+        );
+        if (idx === -1) throw new Error('DeliveryAssignment not found');
+        store.deliveryAssignments[idx] = { ...store.deliveryAssignments[idx], ...data };
+        return hydrateDeliveryAssignment(store.deliveryAssignments[idx], include);
+      },
+    },
+
+    conversation: {
+      findUnique: async ({ where, include }) => {
+        const found = store.conversations.find((c) => matchWhere(c, where, 'conversation'));
+        return hydrateConversation(found, include);
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.conversations.filter((c) => matchWhere(c, where, 'conversation'));
+        list = sortItems(list, orderBy);
+        return list.map((c) => hydrateConversation(c, include));
+      },
+      upsert: async ({ where, create, update, include }) => {
+        const idx = store.conversations.findIndex((c) => matchWhere(c, where, 'conversation'));
+        if (idx !== -1) {
+          store.conversations[idx] = { ...store.conversations[idx], ...update };
+          return hydrateConversation(store.conversations[idx], include);
+        }
+        const entry = {
+          id: crypto.randomUUID(),
+          orderId: create.orderId,
+          type: create.type,
+          createdAt: new Date(),
+        };
+        store.conversations.push(entry);
+        return hydrateConversation(entry, include);
+      },
+    },
+
+    message: {
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.messages.filter((m) => matchWhere(m, where, 'message'));
+        list = sortItems(list, orderBy);
+        return list.map((m) => hydrateMessage(m, include));
+      },
+      count: async ({ where } = {}) =>
+        store.messages.filter((m) => matchWhere(m, where, 'message')).length,
+      create: async ({ data, include }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          conversationId: data.conversationId,
+          senderId: data.senderId,
+          content: data.content,
+          createdAt: new Date(),
+          readAt: data.readAt ?? null,
+        };
+        store.messages.push(entry);
+        return hydrateMessage(entry, include);
+      },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (let i = 0; i < store.messages.length; i++) {
+          if (matchWhere(store.messages[i], where, 'message')) {
+            store.messages[i] = { ...store.messages[i], ...data };
+            count++;
+          }
+        }
+        return { count };
+      },
+    },
+
+    notification: {
+      findMany: async ({ where, orderBy, take } = {}) => {
+        let list = store.notifications.filter((n) => matchWhere(n, where, 'notification'));
+        list = sortItems(list, orderBy);
+        if (take !== undefined) list = list.slice(0, take);
+        return list.map((n) => ({ ...n }));
+      },
+      count: async ({ where } = {}) =>
+        store.notifications.filter((n) => matchWhere(n, where, 'notification')).length,
+      create: async ({ data }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          type: data.type || 'SYSTEM',
+          title: data.title,
+          message: data.message,
+          isRead: Boolean(data.isRead),
+          createdAt: new Date(),
+        };
+        store.notifications.push(entry);
+        return { ...entry };
+      },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (let i = 0; i < store.notifications.length; i++) {
+          if (matchWhere(store.notifications[i], where, 'notification')) {
+            store.notifications[i] = { ...store.notifications[i], ...data };
+            count++;
+          }
+        }
+        return { count };
+      },
+    },
+
+    address: {
+      findUnique: async ({ where }) => {
+        const found = store.addresses.find((a) => matchWhere(a, where, 'address'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where, orderBy } = {}) => {
+        let list = store.addresses.filter((a) => matchWhere(a, where, 'address'));
+        list = sortItems(list, orderBy);
+        return list.map((a) => ({ ...a }));
+      },
+      create: async ({ data }) => {
+        const ts = new Date();
+        const entry = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          label: data.label || 'HOME',
+          addressText: data.addressText,
+          lat: data.lat ?? null,
+          lng: data.lng ?? null,
+          deliveryNote: data.deliveryNote ?? null,
+          isDefault: Boolean(data.isDefault),
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.addresses.push(entry);
+        return { ...entry };
+      },
+    },
+
+    favorite: {
+      findUnique: async ({ where }) => {
+        const found = store.favorites.find((f) => matchWhere(f, where, 'favorite'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where, include } = {}) => {
+        const list = store.favorites.filter((f) => matchWhere(f, where, 'favorite'));
+        return list.map((f) => {
+          const out = { ...f };
+          if (include?.cafe) {
+            const cafe = store.cafes.find((c) => c.id === f.cafeId) || null;
+            out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+          }
+          return out;
+        });
+      },
+      count: async ({ where } = {}) =>
+        store.favorites.filter((f) => matchWhere(f, where, 'favorite')).length,
+      create: async ({ data }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          cafeId: data.cafeId,
+          createdAt: new Date(),
+        };
+        store.favorites.push(entry);
+        return { ...entry };
+      },
+      delete: async ({ where }) => {
+        const idx = store.favorites.findIndex((f) => matchWhere(f, where, 'favorite'));
+        if (idx === -1) throw new Error('Favorite not found');
+        const [removed] = store.favorites.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    follow: {
+      findUnique: async ({ where }) => {
+        const found = store.follows.find((f) => matchWhere(f, where, 'follow'));
+        return found ? { ...found } : null;
+      },
+      findMany: async ({ where } = {}) =>
+        store.follows.filter((f) => matchWhere(f, where, 'follow')).map((f) => ({ ...f })),
+      count: async ({ where } = {}) =>
+        store.follows.filter((f) => matchWhere(f, where, 'follow')).length,
+      create: async ({ data }) => {
+        const entry = {
+          id: crypto.randomUUID(),
+          followerId: data.followerId,
+          cafeId: data.cafeId,
+          createdAt: new Date(),
+        };
+        store.follows.push(entry);
+        return { ...entry };
+      },
+      delete: async ({ where }) => {
+        const idx = store.follows.findIndex((f) => matchWhere(f, where, 'follow'));
+        if (idx === -1) throw new Error('Follow not found');
+        const [removed] = store.follows.splice(idx, 1);
+        return removed;
+      },
+    },
+
+    tiffinPass: {
+      findUnique: async ({ where, include }) => {
+        const found = store.tiffinPasses.find((p) => matchWhere(p, where, 'tiffinPass'));
+        if (!found) return null;
+        const out = { ...found };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === found.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        let list = store.tiffinPasses.filter((p) => matchWhere(p, where, 'tiffinPass'));
+        list = sortItems(list, orderBy);
+        return list.map((p) => {
+          const out = { ...p };
+          if (include?.cafe) {
+            const cafe = store.cafes.find((c) => c.id === p.cafeId) || null;
+            out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+          }
+          return out;
+        });
+      },
+      create: async ({ data, include }) => {
+        const ts = new Date();
+        const entry = {
+          id: crypto.randomUUID(),
+          customerId: data.customerId,
+          cafeId: data.cafeId,
+          planType: data.planType,
+          mealSlot: data.mealSlot || 'LUNCH',
+          totalMeals: Number(data.totalMeals),
+          remainingMeals: Number(data.remainingMeals),
+          pricePaid: Number(data.pricePaid),
+          discountPercent: Number(data.discountPercent ?? 10),
+          skippedDates: data.skippedDates ?? null,
+          status: data.status || 'ACTIVE',
+          nextDeliveryDate: data.nextDeliveryDate ?? null,
+          notes: data.notes ?? null,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        store.tiffinPasses.push(entry);
+        const out = { ...entry };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === entry.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
+      },
+      update: async ({ where, data, include }) => {
+        const idx = store.tiffinPasses.findIndex((p) => matchWhere(p, where, 'tiffinPass'));
+        if (idx === -1) throw new Error('Tiffin pass not found');
+        store.tiffinPasses[idx] = { ...store.tiffinPasses[idx], ...data, updatedAt: new Date() };
+        const updated = store.tiffinPasses[idx];
+        const out = { ...updated };
+        if (include?.cafe) {
+          const cafe = store.cafes.find((c) => c.id === updated.cafeId) || null;
+          out.cafe = cafe && include.cafe.select ? pick(cafe, include.cafe.select) : cafe;
+        }
+        return out;
+      },
+    },
+
     $transaction: async (arg) => {
       if (typeof arg === 'function') {
         return arg(client);
@@ -1217,8 +1755,8 @@ function createMockPrisma() {
 
 let prisma;
 try {
-  if (!env.databaseUrl) {
-    throw new Error('DATABASE_URL not set');
+  if (env.nodeEnv === 'test' || !env.databaseUrl) {
+    throw new Error('Using in-memory store');
   }
   const { PrismaClient } = require('@prisma/client');
   prisma = new PrismaClient({

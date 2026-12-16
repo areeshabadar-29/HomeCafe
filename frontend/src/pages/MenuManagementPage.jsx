@@ -2,17 +2,25 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import menuApi from '../api/menu.api';
 import useCafe from '../hooks/useCafe';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { useUndoSnackbar } from '../context/UndoSnackbarContext.jsx';
+import { getFriendlyError } from '../utils/friendlyError';
 import FoodForm from '../components/food/FoodForm.jsx';
 import FoodCard from '../components/food/FoodCard.jsx';
 import CategoryManager from '../components/cafe/CategoryManager.jsx';
+import VoiceDishAssistant from '../components/voice/VoiceDishAssistant.jsx';
 
 function MenuManagementPage() {
   const { cafe, hasCafe, loading: cafeLoading } = useCafe();
+  const { lang, t } = useLanguage();
+  const { showUndo } = useUndoSnackbar();
 
   const [categories, setCategories] = useState([]);
   const [foods, setFoods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [repeatingYesterday, setRepeatingYesterday] = useState(false);
   const [addingFood, setAddingFood] = useState(false);
   const [editingFood, setEditingFood] = useState(null);
 
@@ -30,7 +38,7 @@ function MenuManagementPage() {
       setCategories(loadedCategories);
       setFoods(loadedFoods);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load your menu.');
+      setError(getFriendlyError(err, lang));
     } finally {
       setLoading(false);
     }
@@ -75,11 +83,21 @@ function MenuManagementPage() {
   }
 
   async function handleToggleEnabled(food) {
+    const nextEnabled = !food.isEnabled;
     try {
-      const updated = await menuApi.setFoodEnabled(cafeId, food.id, !food.isEnabled);
+      const updated = await menuApi.setFoodEnabled(cafeId, food.id, nextEnabled);
       replaceFood(updated);
+      if (!nextEnabled) {
+        showUndo({
+          message: `${t('dishHiddenUndo')} (${food.name})`,
+          onUndo: async () => {
+            const restored = await menuApi.setFoodEnabled(cafeId, food.id, true);
+            replaceFood(restored);
+          },
+        });
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update dish visibility.');
+      setError(getFriendlyError(err, lang));
     }
   }
 
@@ -92,29 +110,100 @@ function MenuManagementPage() {
     }
   }
 
-  async function handleHideSoldOut() {
-    const soldOutVisible = foods.filter((f) => f.isEnabled && f.availableQuantity === 0);
-    if (soldOutVisible.length === 0) return;
+  async function handleToggleAvailableToday(food, available) {
+    setError('');
+    setNotice('');
     try {
-      await Promise.all(soldOutVisible.map((f) => menuApi.setFoodEnabled(cafeId, f.id, false)));
-      await load();
+      const updated = await menuApi.setFoodAvailableToday(cafeId, food.id, available);
+      replaceFood(updated);
+      setNotice(
+        available
+          ? `"${updated.name}" is now available today (${updated.availableQuantity} plates).`
+          : `"${updated.name}" marked sold out.`
+      );
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not hide sold-out dishes.');
+      setError(err.response?.data?.message || 'Could not update dish availability.');
     }
   }
 
-  async function handleDeleteFood(food) {
+  async function handleDuplicateFood(food) {
+    setError('');
+    setNotice('');
     try {
-      const result = await menuApi.deleteFood(cafeId, food.id);
-      if (result.deleted) {
-        setFoods((prev) => prev.filter((f) => f.id !== food.id));
-      } else {
-        replaceFood(result.food);
-      }
-      await load();
+      const cloned = await menuApi.duplicateFood(cafeId, food.id);
+      setFoods((prev) => [cloned, ...prev]);
+      setNotice(`Duplicated "${food.name}" as "${cloned.name}".`);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not delete dish.');
+      setError(err.response?.data?.message || 'Could not duplicate dish.');
     }
+  }
+
+  async function handleRepeatYesterday() {
+    setRepeatingYesterday(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await menuApi.repeatYesterdaysMenu(cafeId);
+      setFoods(result.foods || []);
+      if (result.restoredCount === 0) {
+        setNotice('No saved dishes found to repeat yet.');
+      } else {
+        const fromText =
+          result.source === 'yesterday'
+            ? "yesterday's menu"
+            : result.source === 'recent_orders'
+              ? 'your most recent orders'
+              : 'your saved menu library';
+        setNotice(
+          `Restored ${result.restoredCount} ${
+            result.restoredCount === 1 ? 'dish' : 'dishes'
+          } from ${fromText} for today.`
+        );
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not repeat yesterday's menu.");
+    } finally {
+      setRepeatingYesterday(false);
+    }
+  }
+
+  async function handleHideSoldOut() {
+    const soldOutVisible = foods.filter((f) => f.isEnabled && f.availableQuantity === 0);
+    if (soldOutVisible.length === 0) return;
+    const ids = soldOutVisible.map((f) => f.id);
+    try {
+      await Promise.all(ids.map((id) => menuApi.setFoodEnabled(cafeId, id, false)));
+      await load();
+      showUndo({
+        message: `${t('soldOutHiddenUndo')} (${ids.length})`,
+        onUndo: async () => {
+          await Promise.all(ids.map((id) => menuApi.setFoodEnabled(cafeId, id, true)));
+          await load();
+        },
+      });
+    } catch (err) {
+      setError(getFriendlyError(err, lang));
+    }
+  }
+
+  function handleDeleteFood(food) {
+    // Optimistically remove and allow Undo before committing backend delete
+    setFoods((prev) => prev.filter((f) => f.id !== food.id));
+    showUndo({
+      message: `${t('dishDeletedUndo')} (${food.name})`,
+      onUndo: () => {
+        setFoods((prev) => (prev.some((f) => f.id === food.id) ? prev : [food, ...prev]));
+      },
+      onCommit: async () => {
+        try {
+          await menuApi.deleteFood(cafeId, food.id);
+          await load();
+        } catch (err) {
+          setError(getFriendlyError(err, lang));
+          await load();
+        }
+      },
+    });
   }
 
   const soldOutVisibleCount = foods.filter((f) => f.isEnabled && f.availableQuantity === 0).length;
@@ -146,21 +235,36 @@ function MenuManagementPage() {
               today.
             </p>
           </div>
-          {soldOutVisibleCount > 0 && (
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="button--secondary btn-compact"
-              onClick={handleHideSoldOut}
+              className="btn-forest btn-compact"
+              disabled={repeatingYesterday || foods.length === 0}
+              onClick={handleRepeatYesterday}
             >
-              Hide {soldOutVisibleCount} sold-out {soldOutVisibleCount === 1 ? 'dish' : 'dishes'}
+              {repeatingYesterday ? 'Restoring…' : "Repeat yesterday's menu"}
             </button>
-          )}
+            {soldOutVisibleCount > 0 && (
+              <button
+                type="button"
+                className="button--secondary btn-compact"
+                onClick={handleHideSoldOut}
+              >
+                Hide {soldOutVisibleCount} sold-out {soldOutVisibleCount === 1 ? 'dish' : 'dishes'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {error && (
         <p role="alert" className="form-error">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="form-notice">
+          {notice}
         </p>
       )}
 
@@ -170,6 +274,17 @@ function MenuManagementPage() {
         onRename={handleRenameCategory}
         onDelete={handleDeleteCategory}
       />
+
+      <div className="panel-card" style={{ marginTop: '1.5rem' }}>
+        <VoiceDishAssistant
+          categories={categories}
+          cafeDefaults={{
+            defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+            defaultQuantity: cafe.defaultQuantity,
+          }}
+          onSaveDish={handleCreateFood}
+        />
+      </div>
 
       <section style={{ marginTop: '2.5rem' }}>
         <div className="section-header">
@@ -183,6 +298,10 @@ function MenuManagementPage() {
 
         {addingFood && (
           <FoodForm
+            cafeDefaults={{
+              defaultPrepTimeMinutes: cafe.defaultPrepTimeMinutes,
+              defaultQuantity: cafe.defaultQuantity,
+            }}
             categories={categories}
             onSubmit={handleCreateFood}
             onCancel={() => setAddingFood(false)}
@@ -224,6 +343,8 @@ function MenuManagementPage() {
                 food={food}
                 onEdit={setEditingFood}
                 onToggleEnabled={handleToggleEnabled}
+                onToggleAvailableToday={handleToggleAvailableToday}
+                onDuplicate={handleDuplicateFood}
                 onQuantityChange={handleQuantityChange}
                 onDelete={handleDeleteFood}
               />
