@@ -450,8 +450,8 @@ function CafeProfilePage() {
           <TiffinPassBanner
             cafe={cafe}
             avgDishPrice={
-              allDishes.length > 0
-                ? allDishes.reduce((s, d) => s + Number(d.price || 0), 0) / allDishes.length
+              allFoods.length > 0
+                ? allFoods.reduce((s, d) => s + Number(d.price || 0), 0) / allFoods.length
                 : 320
             }
             isAuthenticated={isAuthenticated}
