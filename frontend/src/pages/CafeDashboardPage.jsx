@@ -81,6 +81,7 @@ function CafeDashboardPage({ section = 'rail' }) {
   const [showPopupCard, setShowPopupCard] = useState(true);
 
   const [addingFood, setAddingFood] = useState(false);
+  const [voiceAutoDictate, setVoiceAutoDictate] = useState(false);
   const [editingFood, setEditingFood] = useState(null);
   const [showSocialImporter, setShowSocialImporter] = useState(false);
 
@@ -379,10 +380,20 @@ function CafeDashboardPage({ section = 'rail' }) {
   async function handleCreateFood(fields) {
     const created = await menuApi.createFood(cafeId, fields);
     setAddingFood(false);
+    setVoiceAutoDictate(false);
     const freshFoods = await menuApi.listOwnerFoods(cafeId);
     setFoods(freshFoods);
     setNotice(`"${created?.name || fields.name}" added to today’s menu.`);
     return created;
+  }
+
+  function handleVoiceOpenAddDish() {
+    setEditingFood(null);
+    setAddingFood(true);
+    setVoiceAutoDictate(true);
+    if (tab !== 'menu') {
+      navigateTab('menu');
+    }
   }
 
   async function handleUpdateFood(fields) {
@@ -878,6 +889,7 @@ function CafeDashboardPage({ section = 'rail' }) {
           />
 
           <VoiceCommandBar
+            onOpenAddDishForm={handleVoiceOpenAddDish}
             onExecuteMarkSoldOut={async (foodId) => {
               const updated = await menuApi.setFoodAvailableToday(cafeId, foodId, false);
               setFoods((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
@@ -1274,6 +1286,7 @@ function CafeDashboardPage({ section = 'rail' }) {
                 defaultQuantity: cafe.defaultQuantity,
               }}
               onSaveDish={handleCreateFood}
+              onOpenAddDishForm={handleVoiceOpenAddDish}
             />
           </div>
 
@@ -1292,7 +1305,10 @@ function CafeDashboardPage({ section = 'rail' }) {
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => setAddingFood(true)}
+                    onClick={() => {
+                      setVoiceAutoDictate(false);
+                      setAddingFood(true);
+                    }}
                   >
                     + Add new dish
                   </button>
@@ -1344,8 +1360,12 @@ function CafeDashboardPage({ section = 'rail' }) {
                     defaultQuantity: cafe.defaultQuantity,
                   }}
                   categories={categories}
+                  autoStartVoice={voiceAutoDictate}
                   onSubmit={handleCreateFood}
-                  onCancel={() => setAddingFood(false)}
+                  onCancel={() => {
+                    setAddingFood(false);
+                    setVoiceAutoDictate(false);
+                  }}
                   submitLabel="Add dish"
                 />
               </div>
