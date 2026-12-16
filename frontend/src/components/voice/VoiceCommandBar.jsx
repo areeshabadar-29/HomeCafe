@@ -15,13 +15,18 @@ function speakConfirmation(text) {
   }
 }
 
+const OPEN_ADD_DISH_RE =
+  /^(?:please\s+)?(?:open\s+|click\s+|press\s+)?(?:add|create|new)\s+(?:a\s+)?(?:new\s+)?(?:dish|item|food)(?:\s+form|\s+button)?$|^(?:dish\s+add\s+karo|nai\s+dish\s+add\s+karo|nayi\s+dish|dish\s+shamil\s+karo)$/i;
+
 /**
  * Kitchen voice command bar for busy home cooks.
+ * - Saying "add dish" opens the Add Dish form with live voice dictation ready.
  * - Normal mode: asks for a quick Confirm tap before executing.
  * - Hands-Free mode: stays listening continuously and automatically runs
  *   complete commands (e.g. adding a dish with price) with spoken feedback + Undo.
  */
 function VoiceCommandBar({
+  onOpenAddDishForm,
   onExecuteMarkSoldOut,
   onUndoMarkSoldOut,
   onExecuteMarkOrderReady,
@@ -107,6 +112,16 @@ function VoiceCommandBar({
   }
 
   async function handleTranscript({ transcript, language }) {
+    const cleaned = String(transcript || '').trim();
+    if (OPEN_ADD_DISH_RE.test(cleaned) && onOpenAddDishForm) {
+      setError('');
+      setPending(null);
+      setNotice('Opening Add Dish form… Say "start typing" to dictate and "stop writing" to stop.');
+      speakConfirmation('Opening Add Dish form. Say start typing to write.');
+      onOpenAddDishForm();
+      return;
+    }
+
     setParsing(true);
     setError('');
     setNotice('');
@@ -167,8 +182,8 @@ function VoiceCommandBar({
           <h2 style={{ margin: 0 }}>Quick voice commands (English &amp; Urdu)</h2>
           <p className="cafe-card__meta" style={{ margin: '2px 0 0' }}>
             {handsFree
-              ? 'Hands-Free is ON — just say "Add Chicken Biryani 450 Rs 5 plates" and it adds straight to your menu (with Undo).'
-              : 'Try: "Add Chicken Biryani 450 Rs 5 plates" · "Previous menu ko add krdo" · "Biryani ki price 500 Rs krdo" · "Order 101 ready".'}
+              ? 'Hands-Free is ON — say "Add dish" to open the form, or "Add Chicken Biryani 450 Rs 5 plates" to add immediately.'
+              : 'Try: "Add dish" (opens Add Dish form) · "Start typing" / "Stop writing" · "Add Chicken Biryani 450 Rs 5 plates" · "Previous menu ko add krdo".'}
           </p>
         </div>
 
