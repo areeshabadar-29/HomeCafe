@@ -9,9 +9,11 @@
     "start": "node src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "lint": "eslint src",
-    "test": "jest --runInBand --forceExit"
+    "test": "jest --runInBand --forceExit",
+    "test:real-db": "node -e \"process.env.USE_REAL_DB_TESTS='true'; require('child_process').execSync('npx jest tests/realDb.integration.test.js --runInBand --forceExit', { stdio: 'inherit' })\""
   },
   "dependencies": {
     "@prisma/client": "^5.19.0",
