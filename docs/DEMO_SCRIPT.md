@@ -70,9 +70,23 @@ Use this script during your viva/demo so every role (`Customer → Owner → Dri
 
 ## Minute 4:00 – 4:45 | Role 4: Super Admin Governance (`/admin`)
 
-1. Visit `/admin` (or sign in with your claimed Super Admin account).
-   - Note security hardening: claiming `/api/auth/super-admin/claim` requires `SUPER_ADMIN_SETUP_SECRET` from `.env`, is rate-limited, and permanently locks once an admin exists.
-2. Show **Area-Wise Kitchen Overview**, **Kitchen Approve / Suspend** toggle, and **Global Driver Approval** panel.
+1. Sign in as **`admin@homecafe.local`** / **`HomeCafeDemo!2026`** → `/admin`.
+   - Note security hardening: `/api/auth/super-admin/claim` requires `SUPER_ADMIN_SETUP_SECRET` from `.env`, is rate-limited, and is already permanently locked because an admin exists.
+2. Show **Area-Wise Kitchen Overview**, **Kitchen Approve / Suspend** toggle, and approve the pre-seeded pending driver **`Kamran Express`** (`driver2@homecafe.local`) in one click!
+
+---
+
+## Quick Exam Login Cheat Sheet (Password for all: `HomeCafeDemo!2026`)
+
+- **Super Admin**: `admin@homecafe.local`
+- **Owner (PRO — Best Chef, 3D Pro, Surplus, Promos)**: `sana@homecafe.local`
+- **Owner (BASIC — Student Tiffins & 3D Basic)**: `amna@homecafe.local`
+- **Owner (FREE — Upgrade Demo)**: `bilal@homecafe.local`
+- **Owner (Empty Kitchen — 0 Dishes)**: `newchef@homecafe.local`
+- **Customer (Saved Addresses, Weekly Tiffin Pass, Live Chats)**: `hira@homecafe.local`
+- **Customer (Student Hostel, Monthly Tiffin Pass, JazzCash/Easypaisa)**: `zainab@homecafe.local`
+- **Driver (Globally Approved, Online, Pool + Live Deliveries)**: `rider@homecafe.local`
+- **Driver (Pending Global / Cafe-Only Approval)**: `driver2@homecafe.local`
 
 ---
 
