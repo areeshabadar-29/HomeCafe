@@ -12,7 +12,7 @@ const authenticate = require('../middleware/authenticate');
 const requireCafeOwnership = require('../middleware/requireCafeOwnership');
 const { requireUnsuspendedCafe } = require('../middleware/requireCafeOwnership');
 const validate = require('../middleware/validate');
-const { upload } = require('../middleware/upload');
+const { upload, verifyUploadedImages } = require('../middleware/upload');
 const {
   createCafeSchema,
   updateCafeSchema,
@@ -63,7 +63,14 @@ router.get(
 );
 
 // --- Owner routes ---
-router.post('/', authenticate, cafeImageUpload, validate(createCafeSchema), cafeController.createCafe);
+router.post(
+  '/',
+  authenticate,
+  cafeImageUpload,
+  verifyUploadedImages,
+  validate(createCafeSchema),
+  cafeController.createCafe
+);
 router.get('/me', authenticate, cafeController.getMyCafe);
 
 router.patch(
@@ -72,6 +79,7 @@ router.patch(
   requireCafeOwnership,
   requireUnsuspendedCafe,
   cafeImageUpload,
+  verifyUploadedImages,
   validate(updateCafeSchema),
   cafeController.updateCafe
 );
