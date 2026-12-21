@@ -85,17 +85,21 @@ Open **`http://localhost:3001`** in your browser. Vite proxies `/api`, `/uploads
 
 ---
 
-## Seeded Demo Accounts
+## Seeded Demo Accounts (All Stakeholders Ready for Exam)
 
 All seeded accounts share the password **`HomeCafeDemo!2026`**:
 
-| Role | Name | Email | Notes |
+| Role | Name | Email | What's Pre-Loaded for Demo |
 | --- | --- | --- | --- |
-| **Customer** | Hira Customer | `hira@homecafe.local` | Has saved Gulberg address, sample past orders, and reviews |
-| **Café Owner (Pro)** | Sana Khan | `sana@homecafe.local` | Owns **Sana's Kitchen** (`/cafe/sanas-kitchen`), Pro plan + `HOME15` promo |
-| **Café Owner (Free)** | Bilal Ahmed | `bilal@homecafe.local` | Owns **Bilal's Oven** (`/cafe/bilals-oven`), Free plan (30 orders/mo meter) |
-| **Driver (Approved)** | Usman Rider | `rider@homecafe.local` | Globally approved motorbike driver (`LEB-7741`), online & ready |
-| **Super Admin** | *(Claimed once)* | Visit `/admin` | Requires `SUPER_ADMIN_SETUP_SECRET` from `.env`; disabled after first admin exists |
+| **Super Admin** | Areesha Admin | `admin@homecafe.local` | Full `/admin` console (area overview, kitchen suspend/approve, pending driver approval) |
+| **Owner (PRO)** | Sana Malik | `sana@homecafe.local` | **Sana's Kitchen** (`/cafe/sanas-kitchen`), PRO 3D Café (street lamp, fairy lights, neon sign), `HOME15`/`STUDENT10` promos, 35% surplus deal, orders in every stage, Best Chef of the Month |
+| **Owner (BASIC)** | Amna Tariq | `amna@homecafe.local` | **Amna's Tiffin House** (`/cafe/amnas-tiffin-house`), BASIC 3D Café, student meals under Rs 300, 30% surplus deal, active Tiffin Passes |
+| **Owner (FREE)** | Bilal Ahmed | `bilal@homecafe.local` | **Warm Crumb Bakery** (`/cafe/warm-crumb-bakery`), FREE 30-order plan meter (ready to demo live upgrade to Basic/Pro!) |
+| **Owner (Empty)** | Nadia Chef | `newchef@homecafe.local` | **Nadia's New Kitchen** (`/cafe/nadias-new-kitchen`), freshly opened with **0 dishes** (add 1+ dish anytime) |
+| **Customer 1** | Hira Khan | `hira@homecafe.local` | 2 saved Gulberg/DHA GPS addresses, Weekly 5-Meal Tiffin Pass, active orders, live Owner & Driver chats, follows & reviews |
+| **Customer 2** | Zainab Student | `zainab@homecafe.local` | Johar Town hostel address, Monthly 20-Meal Tiffin Pass, JazzCash & Easypaisa sandbox orders, reviews |
+| **Driver (Approved)** | Hamza Rider | `rider@homecafe.local` | Globally **APPROVED** (`BIKE · LEB-4821`), online in Gulberg, 2 READY pool orders + ASSIGNED (proposed fee & chat) + PICKED_UP (live map) + DELIVERED |
+| **Driver (Pending)** | Kamran Express | `driver2@homecafe.local` | **PENDING** global approval (`SCOOTER · LEC-9024`), approved for Sana's Kitchen only (demos two-tier approval & Super Admin approval!) |
 
 ---
 
