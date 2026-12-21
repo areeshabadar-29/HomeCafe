@@ -3,6 +3,7 @@ const app = require('../src/app');
 const prisma = require('../src/config/db');
 const env = require('../src/config/env');
 const authenticate = require('../src/middleware/authenticate');
+const { containsCI } = require('../src/utils/prismaSearch');
 const { SEED_IDS, authHeaderForUserId } = require('./helpers/testFixtures');
 
 describe('Full-stack security hardening (Headers, Sanitization, DoS Limits, Secrets & Suspension)', () => {
@@ -114,5 +115,15 @@ describe('Full-stack security hardening (Headers, Sanitization, DoS Limits, Secr
         JWT_REFRESH_SECRET: 'strong-production-refresh-secret-key-2026',
       })
     ).not.toThrow();
+  });
+
+  test('applies mode: insensitive for PostgreSQL search while preserving SQL Server compatibility', () => {
+    expect(containsCI('biryani', 'postgresql://user:pass@ep-demo.neon.tech/neondb')).toEqual({
+      contains: 'biryani',
+      mode: 'insensitive',
+    });
+    expect(containsCI('biryani', 'sqlserver://localhost:1433;database=homecafe')).toEqual({
+      contains: 'biryani',
+    });
   });
 });
