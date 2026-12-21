@@ -12,8 +12,15 @@ const SALT_ROUNDS = 12;
 const PASSWORD_RESET_TTL_MINUTES = 15;
 const PASSWORD_RESET_TTL_MS = PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
 
-function hashResetToken(rawToken) {
+function hashToken(rawToken) {
   return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
+
+function safeEqualStrings(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function toPublicUser(user) {
@@ -29,11 +36,17 @@ function toPublicUser(user) {
   };
 }
 
-function issueTokensFor(user) {
+async function issueTokensFor(user) {
+  const accessToken = signAccessToken(user);
+  const refreshToken = signRefreshToken(user);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { refreshTokenHash: hashToken(refreshToken) },
+  });
   return {
     user: toPublicUser(user),
-    accessToken: signAccessToken(user),
-    refreshToken: signRefreshToken(user),
+    accessToken,
+    refreshToken,
   };
 }
 
@@ -107,20 +120,36 @@ async function login({ email, password }) {
 
 async function getSuperAdminBootstrapStatus() {
   if (env.superAdmin.email && env.superAdmin.passcode) {
-    return { claimed: true, envConfigured: true };
+    return { claimed: true, envConfigured: true, setupSecretRequired: false };
   }
   const existing = await prisma.user.findFirst({ where: { role: ROLES.SUPER_ADMIN } });
-  return { claimed: Boolean(existing), envConfigured: false };
+  const configuredSetupSecret = process.env.SUPER_ADMIN_SETUP_SECRET || env.superAdmin.setupSecret;
+  return {
+    claimed: Boolean(existing),
+    envConfigured: false,
+    setupSecretRequired: true,
+    claimEnabled: Boolean(!existing && configuredSetupSecret),
+  };
 }
 
-async function claimSuperAdmin({ name, email, password }) {
+async function claimSuperAdmin({ name, email, password, setupSecret }) {
   if (env.superAdmin.email && env.superAdmin.passcode) {
     throw ApiError.forbidden('Super Admin credentials are managed by server environment configuration');
   }
 
   const existingAdmin = await prisma.user.findFirst({ where: { role: ROLES.SUPER_ADMIN } });
   if (existingAdmin) {
-    throw ApiError.conflict('A Super Admin account has already been claimed');
+    throw ApiError.forbidden('Super Admin setup is disabled because an administrator already exists');
+  }
+
+  const configuredSetupSecret = process.env.SUPER_ADMIN_SETUP_SECRET || env.superAdmin.setupSecret;
+  if (!configuredSetupSecret) {
+    throw ApiError.forbidden(
+      'Super Admin claim is disabled until SUPER_ADMIN_SETUP_SECRET is configured on the server'
+    );
+  }
+  if (!safeEqualStrings(setupSecret, configuredSetupSecret)) {
+    throw ApiError.forbidden('Invalid Super Admin setup secret');
   }
 
   const existingEmail = await prisma.user.findUnique({ where: { email } });
@@ -154,11 +183,37 @@ async function refresh(refreshToken) {
   }
 
   const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || !user.refreshTokenHash) {
     throw ApiError.unauthorized('Invalid or expired refresh token');
   }
 
+  const incomingHash = hashToken(refreshToken);
+  if (!safeEqualStrings(incomingHash, user.refreshTokenHash)) {
+    // Possible refresh token reuse — revoke active session immediately.
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { refreshTokenHash: null },
+    });
+    throw ApiError.unauthorized('Refresh token has been revoked. Please sign in again.');
+  }
+
+  // Rotate refresh token on every successful refresh.
   return issueTokensFor(user);
+}
+
+async function logout(refreshToken) {
+  if (!refreshToken) return;
+  try {
+    const payload = verifyRefreshToken(refreshToken);
+    if (payload?.sub) {
+      await prisma.user.update({
+        where: { id: payload.sub },
+        data: { refreshTokenHash: null },
+      });
+    }
+  } catch {
+    // Token may already be expired or invalid — cookie will still be cleared.
+  }
 }
 
 async function getById(userId) {
@@ -191,7 +246,7 @@ async function requestPasswordReset({ email }) {
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = hashResetToken(rawToken);
+  const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
 
   await prisma.user.update({
@@ -202,23 +257,19 @@ async function requestPasswordReset({ email }) {
     },
   });
 
-  if (env.nodeEnv !== 'production') {
-    const devResetPath = `/reset-password?token=${rawToken}`;
-    if (env.nodeEnv === 'development') {
-      console.log(`[HomeCafe Auth] Password reset link for ${user.email}: ${devResetPath}`);
-    }
-    return {
-      ...baseResult,
-      devResetToken: rawToken,
-      devResetPath,
-    };
+  // Never return reset tokens in the HTTP response. In explicit local development,
+  // log the reset link to the server console only.
+  if (process.env.NODE_ENV === 'development') {
+    console.log(
+      `[HomeCafe Auth] Password reset link for ${user.email}: /reset-password?token=${rawToken}`
+    );
   }
 
   return baseResult;
 }
 
 async function resetPassword({ token, newPassword }) {
-  const tokenHash = hashResetToken(token);
+  const tokenHash = hashToken(token);
   const now = new Date();
 
   const user = await prisma.user.findFirst({
@@ -242,6 +293,7 @@ async function resetPassword({ token, newPassword }) {
       passwordHash,
       passwordResetTokenHash: null,
       passwordResetExpiresAt: null,
+      refreshTokenHash: null,
     },
   });
 
@@ -252,6 +304,7 @@ module.exports = {
   register,
   login,
   refresh,
+  logout,
   getById,
   updatePreferences,
   requestPasswordReset,
