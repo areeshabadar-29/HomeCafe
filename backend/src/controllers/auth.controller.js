@@ -50,6 +50,8 @@ const refresh = asyncHandler(async (req, res) => {
 });
 
 const logout = asyncHandler(async (req, res) => {
+  const incomingRefreshToken = req.cookies?.[env.refreshCookie.name];
+  await authService.logout(incomingRefreshToken);
   clearRefreshCookie(req, res);
   sendSuccess(res, 200, 'Logged out');
 });
@@ -88,7 +90,11 @@ const superAdminStatus = asyncHandler(async (req, res) => {
 });
 
 const claimSuperAdmin = asyncHandler(async (req, res) => {
-  const { user, accessToken, refreshToken } = await authService.claimSuperAdmin(req.body);
+  const setupSecret = req.body.setupSecret || req.headers['x-setup-secret'];
+  const { user, accessToken, refreshToken } = await authService.claimSuperAdmin({
+    ...req.body,
+    setupSecret,
+  });
   setRefreshCookie(req, res, refreshToken);
   sendSuccess(res, 201, 'Super Admin claimed', { user, accessToken });
 });

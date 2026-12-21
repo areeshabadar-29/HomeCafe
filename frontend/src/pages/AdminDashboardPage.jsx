@@ -11,7 +11,7 @@ function AdminDashboardPage() {
   const { user, isAuthenticated, updateSession } = useAuth();
 
   const [bootstrapStatus, setBootstrapStatus] = useState(null);
-  const [claimForm, setClaimForm] = useState({ name: '', email: '', password: '' });
+  const [claimForm, setClaimForm] = useState({ name: '', email: '', password: '', setupSecret: '' });
   const [claiming, setClaiming] = useState(false);
 
   const [stats, setStats] = useState(null);
@@ -233,6 +233,16 @@ function AdminDashboardPage() {
                 required
                 value={claimForm.email}
                 onChange={(e) => setClaimForm((p) => ({ ...p, email: e.target.value }))}
+              />
+
+              <label htmlFor="sa-secret">Server setup secret</label>
+              <input
+                id="sa-secret"
+                type="password"
+                required
+                placeholder="Matches SUPER_ADMIN_SETUP_SECRET in backend/.env"
+                value={claimForm.setupSecret}
+                onChange={(e) => setClaimForm((p) => ({ ...p, setupSecret: e.target.value }))}
               />
 
               <label htmlFor="sa-pass">Password (8+ chars, upper, lower, number)</label>

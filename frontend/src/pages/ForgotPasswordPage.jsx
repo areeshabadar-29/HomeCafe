@@ -53,15 +53,14 @@ function ForgotPasswordPage() {
           <div className="auth-reset-notice">
             <h2 className="auth-reset-notice__title">{t('forgotSentTitle')}</h2>
             <p className="muted-copy">{t('forgotSentBody')}</p>
-
-            {result.devResetPath && (
-              <div className="auth-dev-reset-box">
-                <span className="auth-dev-reset-box__label">{t('forgotDevNote')}</span>
-                <Link to={result.devResetPath} className="btn-primary-link btn-full">
-                  {t('forgotOpenReset')}
-                </Link>
-              </div>
-            )}
+            <div className="auth-dev-reset-box">
+              <span className="auth-dev-reset-box__label">
+                In local development, check your backend server terminal for the reset link/token.
+              </span>
+              <Link to="/reset-password" className="btn-primary-link btn-full">
+                {t('forgotOpenReset')}
+              </Link>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>

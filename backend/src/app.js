@@ -14,6 +14,11 @@ const rateLimit = require('express-rate-limit');
 const env = require('./config/env');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const {
+  sanitizeInput,
+  noStorePrivateResponses,
+  extraSecurityHeaders,
+} = require('./middleware/security');
 const authRoutes = require('./routes/auth.routes');
 const cafeRoutes = require('./routes/cafe.routes');
 const publicFoodRoutes = require('./routes/publicFood.routes');
@@ -30,42 +35,75 @@ const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // --- Security & parsing middleware ---
 app.use(
   helmet({
-    contentSecurityPolicy: false,
+    frameguard: { action: 'deny' },
     crossOriginEmbedderPolicy: false,
-    xFrameOptions: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts:
+      env.nodeEnv === 'production'
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*'],
+        frameAncestors: ["'none'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+      },
+    },
   })
 );
-const configuredOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+app.use(extraSecurityHeaders);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  const currentEnv = process.env.NODE_ENV || env.nodeEnv;
+  const origins = (process.env.CLIENT_URL || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (origins.includes(origin)) {
+    return true;
+  }
+
+  // Fail closed in production: if CLIENT_URL is empty or origin is unlisted, reject.
+  if (currentEnv === 'production') {
+    return false;
+  }
+
+  // Allow local dev/test origins cleanly when CLIENT_URL is unset or using local ports.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      if (
-        env.nodeEnv === 'development' &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, false);
+      return callback(null, isOriginAllowed(origin));
     },
     credentials: true,
   })
 );
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 app.use(cookieParser());
+app.use(sanitizeInput);
+app.use(noStorePrivateResponses);
 
 if (env.nodeEnv === 'development') {
   app.use(morgan('dev'));

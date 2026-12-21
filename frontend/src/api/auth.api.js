@@ -51,8 +51,13 @@ async function getSuperAdminStatus() {
   return data.data; // { claimed, envConfigured }
 }
 
-async function claimSuperAdmin({ name, email, password }) {
-  const { data } = await client.post('/auth/super-admin/claim', { name, email, password });
+async function claimSuperAdmin({ name, email, password, setupSecret }) {
+  const { data } = await client.post('/auth/super-admin/claim', {
+    name,
+    email,
+    password,
+    ...(setupSecret ? { setupSecret } : {}),
+  });
   return data.data;
 }
 

@@ -13,19 +13,20 @@ let ioInstance = null;
 const onlineUsers = new Map();
 
 function getAllowedCorsOrigin(origin, callback) {
+  if (!origin) return callback(null, true);
+  const currentEnv = process.env.NODE_ENV || env.nodeEnv;
   const configuredOrigins = (process.env.CLIENT_URL || '')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
 
-  if (!origin) return callback(null, true);
-  if (configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
+  if (configuredOrigins.includes(origin)) {
     return callback(null, true);
   }
-  if (
-    env.nodeEnv === 'development' &&
-    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-  ) {
+  if (currentEnv === 'production') {
+    return callback(null, false);
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
     return callback(null, true);
   }
   return callback(null, false);
@@ -66,21 +67,34 @@ function extractSocketToken(socket) {
 
 function initSocket(httpServer) {
   const io = new Server(httpServer, {
+    maxHttpBufferSize: 1e5, // 100 KB cap prevents WebSocket memory DoS
     cors: {
       origin: getAllowedCorsOrigin,
       credentials: true,
     },
   });
 
-  // Authenticate every incoming socket with the same JWT access token.
-  io.use((socket, next) => {
+  // Authenticate every incoming socket with the same JWT access token
+  // and verify the account has not been suspended.
+  io.use(async (socket, next) => {
     const token = extractSocketToken(socket);
     if (!token) {
       return next(new Error('Authentication required'));
     }
     try {
       const payload = verifyAccessToken(token);
-      socket.user = { id: payload.sub, email: payload.email, role: payload.role };
+      const userRecord = await prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, isActive: true, role: true },
+      });
+      if (!userRecord || userRecord.isActive === false) {
+        return next(new Error('Account is inactive or suspended'));
+      }
+      socket.user = {
+        id: payload.sub,
+        email: payload.email,
+        role: userRecord.role || payload.role,
+      };
       return next();
     } catch {
       return next(new Error('Invalid or expired access token'));

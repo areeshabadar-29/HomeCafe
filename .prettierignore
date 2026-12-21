@@ -1,0 +1,8 @@
+node_modules
+dist
+build
+coverage
+backend/uploads
+backend/prisma/migrations
+*.lock
+package-lock.json

@@ -4,7 +4,7 @@ const authenticate = require('../middleware/authenticate');
 const requireCafeOwnership = require('../middleware/requireCafeOwnership');
 const { requireUnsuspendedCafe } = require('../middleware/requireCafeOwnership');
 const validate = require('../middleware/validate');
-const { upload } = require('../middleware/upload');
+const { upload, verifyUploadedImages } = require('../middleware/upload');
 const {
   listFoodsSchema,
   createFoodSchema,
@@ -54,6 +54,7 @@ router.post(
   requireCafeOwnership,
   requireUnsuspendedCafe,
   foodImageUpload,
+  verifyUploadedImages,
   validate(createFoodSchema),
   foodController.createFood
 );
@@ -64,6 +65,7 @@ router.patch(
   requireCafeOwnership,
   requireUnsuspendedCafe,
   foodImageUpload,
+  verifyUploadedImages,
   validate(updateFoodSchema),
   foodController.updateFood
 );

@@ -6,6 +6,7 @@ import communityApi from '../api/community.api';
 import useCart from '../hooks/useCart';
 import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
+import { ListRowSkeleton } from '../components/common/ListState.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
 import { buildReorderCartItems } from '../utils/storefront';
 
@@ -223,7 +224,7 @@ function OrderHistoryPage() {
       )}
 
       {loading ? (
-        <p>Loading…</p>
+        <ListRowSkeleton count={4} />
       ) : orders.length === 0 ? (
         <div className="empty-panel">
           <p className="cafe-card__meta">You haven&apos;t placed any orders yet.</p>

@@ -9,9 +9,12 @@
     "start": "node src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:deploy:postgres": "prisma generate --schema=prisma/schema.postgres.prisma && prisma db push --schema=prisma/schema.postgres.prisma && node prisma/seed.js",
     "prisma:studio": "prisma studio",
     "lint": "eslint src",
-    "test": "jest --runInBand --forceExit"
+    "test": "jest --runInBand --forceExit",
+    "test:real-db": "node -e \"process.env.USE_REAL_DB_TESTS='true'; require('child_process').execSync('npx jest tests/realDb.integration.test.js --runInBand --forceExit', { stdio: 'inherit' })\""
   },
   "dependencies": {
     "@prisma/client": "^5.19.0",
@@ -25,7 +28,7 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "socket.io": "^4.8.4",
     "zod": "^3.23.8"
   },

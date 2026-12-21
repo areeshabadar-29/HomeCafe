@@ -73,6 +73,7 @@ const claimSuperAdminSchema = z.object({
       .string()
       .min(8, 'Password must be at least 8 characters')
       .max(72, 'Password is too long'),
+    setupSecret: z.string().trim().min(1).max(200).optional(),
   }),
 });
 

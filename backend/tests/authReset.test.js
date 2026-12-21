@@ -1,8 +1,13 @@
+const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../src/app');
 const prisma = require('../src/config/db');
 
 jest.setTimeout(20000);
+
+function hashToken(raw) {
+  return crypto.createHash('sha256').update(String(raw)).digest('hex');
+}
 
 describe('Auth email validation & forgot/reset password flow', () => {
   const testEmail = 'reset-flow-user@example.com';
@@ -38,28 +43,40 @@ describe('Auth email validation & forgot/reset password flow', () => {
     }
   });
 
-  test('returns generic 200 without devResetToken for unknown email addresses', async () => {
-    const res = await request(app).post('/api/auth/forgot-password').send({
+  test('never exposes devResetToken or devResetPath in forgot-password HTTP responses', async () => {
+    const unknownRes = await request(app).post('/api/auth/forgot-password').send({
       email: 'nobody-here@example.com',
     });
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.sent).toBe(true);
-    expect(res.body.data.devResetToken).toBeUndefined();
-  });
+    expect(unknownRes.status).toBe(200);
+    expect(unknownRes.body.data.sent).toBe(true);
+    expect(unknownRes.body.data.devResetToken).toBeUndefined();
+    expect(unknownRes.body.data.devResetPath).toBeUndefined();
 
-  test('generates reset token, resets password, blocks reuse, and updates login credentials', async () => {
-    const forgotRes = await request(app).post('/api/auth/forgot-password').send({
+    const knownRes = await request(app).post('/api/auth/forgot-password').send({
       email: testEmail,
     });
-    expect(forgotRes.status).toBe(200);
-    expect(forgotRes.body.data.devResetToken).toBeTruthy();
-    expect(forgotRes.body.data.devResetPath).toContain('/reset-password?token=');
+    expect(knownRes.status).toBe(200);
+    expect(knownRes.body.data.sent).toBe(true);
+    expect(knownRes.body.data.devResetToken).toBeUndefined();
+    expect(knownRes.body.data.devResetPath).toBeUndefined();
 
-    const token = forgotRes.body.data.devResetToken;
+    const stored = await prisma.user.findUnique({ where: { email: testEmail } });
+    expect(stored.passwordResetTokenHash).toBeTruthy();
+    expect(stored.passwordResetExpiresAt).toBeTruthy();
+  });
+
+  test('resets password using valid token, blocks reuse, and updates login credentials', async () => {
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    await prisma.user.update({
+      where: { email: testEmail },
+      data: {
+        passwordResetTokenHash: hashToken(rawToken),
+        passwordResetExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    });
 
     const resetRes = await request(app).post('/api/auth/reset-password').send({
-      token,
+      token: rawToken,
       newPassword: updatedPassword,
     });
     expect(resetRes.status).toBe(200);
@@ -67,7 +84,7 @@ describe('Auth email validation & forgot/reset password flow', () => {
 
     // Reusing the same token must fail
     const reuseRes = await request(app).post('/api/auth/reset-password').send({
-      token,
+      token: rawToken,
       newPassword: 'AnotherPassword789!',
     });
     expect(reuseRes.status).toBe(400);
@@ -89,19 +106,17 @@ describe('Auth email validation & forgot/reset password flow', () => {
   });
 
   test('rejects expired or unknown reset tokens with 400', async () => {
-    const forgotRes = await request(app).post('/api/auth/forgot-password').send({
-      email: testEmail,
-    });
-    const token = forgotRes.body.data.devResetToken;
-
-    // Force token expiration in store
+    const expiredToken = crypto.randomBytes(32).toString('hex');
     await prisma.user.update({
       where: { email: testEmail },
-      data: { passwordResetExpiresAt: new Date(Date.now() - 60 * 1000) },
+      data: {
+        passwordResetTokenHash: hashToken(expiredToken),
+        passwordResetExpiresAt: new Date(Date.now() - 60 * 1000),
+      },
     });
 
     const expiredRes = await request(app).post('/api/auth/reset-password').send({
-      token,
+      token: expiredToken,
       newPassword: 'ExpiredAttempt999!',
     });
     expect(expiredRes.status).toBe(400);
