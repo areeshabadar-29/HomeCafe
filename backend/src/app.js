@@ -14,6 +14,11 @@ const rateLimit = require('express-rate-limit');
 const env = require('./config/env');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const {
+  sanitizeInput,
+  noStorePrivateResponses,
+  extraSecurityHeaders,
+} = require('./middleware/security');
 const authRoutes = require('./routes/auth.routes');
 const cafeRoutes = require('./routes/cafe.routes');
 const publicFoodRoutes = require('./routes/publicFood.routes');
@@ -30,6 +35,7 @@ const { UPLOAD_ROOT } = require('./middleware/upload');
 
 const app = express();
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // --- Security & parsing middleware ---
@@ -37,6 +43,11 @@ app.use(
   helmet({
     frameguard: { action: 'deny' },
     crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts:
+      env.nodeEnv === 'production'
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
     contentSecurityPolicy: {
       useDefaults: true,
       directives: {
@@ -48,10 +59,12 @@ app.use(
         connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*'],
         frameAncestors: ["'none'"],
         objectSrc: ["'none'"],
+        baseUri: ["'self'"],
       },
     },
   })
 );
+app.use(extraSecurityHeaders);
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
@@ -86,9 +99,11 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 app.use(cookieParser());
+app.use(sanitizeInput);
+app.use(noStorePrivateResponses);
 
 if (env.nodeEnv === 'development') {
   app.use(morgan('dev'));
