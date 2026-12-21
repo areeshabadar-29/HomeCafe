@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { resolveMediaUrl } from '../../utils/safeUrl';
 
 function CafeCard({ cafe }) {
   const fulfillment = [cafe.supportsPickup && 'Pickup', cafe.supportsDelivery && 'Delivery']
@@ -15,7 +16,7 @@ function CafeCard({ cafe }) {
         <div className="cafe-card__media">
           {cafe.bannerImageUrl ? (
             <img
-              src={cafe.bannerImageUrl}
+              src={resolveMediaUrl(cafe.bannerImageUrl)}
               alt={`${cafe.name} kitchen`}
               className="cafe-card__banner"
               referrerPolicy="no-referrer"
@@ -36,7 +37,7 @@ function CafeCard({ cafe }) {
           <header className="cafe-card__header">
             {cafe.profileImageUrl && (
               <img
-                src={cafe.profileImageUrl}
+                src={resolveMediaUrl(cafe.profileImageUrl)}
                 alt=""
                 className="cafe-card__avatar"
                 referrerPolicy="no-referrer"
