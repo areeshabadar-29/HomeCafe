@@ -11,6 +11,7 @@ import StarRating from '../components/common/StarRating.jsx';
 
 const CafeScene3D = lazy(() => import('../components/cafe/CafeScene3D.jsx'));
 import { formatCurrency, formatDate } from '../utils/format';
+import { resolveMediaUrl } from '../utils/safeUrl';
 import {
   getLocalDateKey,
   getUpcomingOrderDates,
@@ -375,7 +376,7 @@ function CafeProfilePage() {
           <div className="kitchen-window__meta-row">
             {cafe.profileImageUrl && (
               <img
-                src={cafe.profileImageUrl}
+                src={resolveMediaUrl(cafe.profileImageUrl)}
                 alt={cafe.name}
                 className="profile-avatar"
                 referrerPolicy="no-referrer"
