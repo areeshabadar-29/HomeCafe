@@ -15,6 +15,33 @@ const {
 
 const router = express.Router();
 
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    return `${req.ip}:${email}`;
+  },
+  message: {
+    success: false,
+    message: 'Too many failed login attempts for this account. Please wait 15 minutes and try again.',
+  },
+});
+
+const superAdminClaimLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many Super Admin claim attempts. Please try again later.',
+  },
+});
+
 const passwordResetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: env.nodeEnv === 'production' ? 15 : 200,
@@ -27,7 +54,7 @@ const passwordResetLimiter = rateLimit({
 });
 
 router.post('/register', validate(registerSchema), authController.register);
-router.post('/login', validate(loginSchema), authController.login);
+router.post('/login', loginLimiter, validate(loginSchema), authController.login);
 router.post(
   '/forgot-password',
   passwordResetLimiter,
@@ -51,6 +78,11 @@ router.patch(
 );
 
 router.get('/super-admin/status', authController.superAdminStatus);
-router.post('/super-admin/claim', validate(claimSuperAdminSchema), authController.claimSuperAdmin);
+router.post(
+  '/super-admin/claim',
+  superAdminClaimLimiter,
+  validate(claimSuperAdminSchema),
+  authController.claimSuperAdmin
+);
 
 module.exports = router;
