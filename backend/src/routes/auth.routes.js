@@ -53,7 +53,29 @@ const passwordResetLimiter = rateLimit({
   },
 });
 
-router.post('/register', validate(registerSchema), authController.register);
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: env.nodeEnv === 'production' ? 15 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many account signups from this network. Please try again later.',
+  },
+});
+
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.nodeEnv === 'production' ? 60 : 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many session refresh requests. Please sign in again.',
+  },
+});
+
+router.post('/register', registerLimiter, validate(registerSchema), authController.register);
 router.post('/login', loginLimiter, validate(loginSchema), authController.login);
 router.post(
   '/forgot-password',
@@ -67,7 +89,7 @@ router.post(
   validate(resetPasswordSchema),
   authController.resetPassword
 );
-router.post('/refresh', authController.refresh);
+router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', authenticate, authController.me);
 router.patch(
