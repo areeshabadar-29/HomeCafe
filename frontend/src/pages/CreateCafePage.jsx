@@ -393,9 +393,11 @@ function CreateCafePage() {
               </p>
             )}
 
-            <button type="submit" className="btn-forest btn-full">
-              Next: add your menu →
-            </button>
+            <div className="wizard-actions" style={{ marginTop: '1rem' }}>
+              <button type="submit" className="btn-forest btn-full">
+                Next: starter dishes (optional) →
+              </button>
+            </div>
           </form>
         </section>
       )}
@@ -500,7 +502,11 @@ function CreateCafePage() {
               ← Back
             </button>
             <button type="button" className="btn-forest" onClick={() => setStep(3)}>
-              Next: choose your plan →
+              {starterItems.length === 0
+                ? 'Skip dishes & choose plan →'
+                : `Next: choose your plan (${starterItems.length} ${
+                    starterItems.length === 1 ? 'dish' : 'dishes'
+                  }) →`}
             </button>
           </div>
         </section>
