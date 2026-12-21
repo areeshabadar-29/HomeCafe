@@ -13,19 +13,20 @@ let ioInstance = null;
 const onlineUsers = new Map();
 
 function getAllowedCorsOrigin(origin, callback) {
+  if (!origin) return callback(null, true);
+  const currentEnv = process.env.NODE_ENV || env.nodeEnv;
   const configuredOrigins = (process.env.CLIENT_URL || '')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
 
-  if (!origin) return callback(null, true);
-  if (configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
+  if (configuredOrigins.includes(origin)) {
     return callback(null, true);
   }
-  if (
-    env.nodeEnv === 'development' &&
-    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-  ) {
+  if (currentEnv === 'production') {
+    return callback(null, false);
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
     return callback(null, true);
   }
   return callback(null, false);
