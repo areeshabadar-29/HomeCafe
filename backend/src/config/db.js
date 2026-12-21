@@ -24,6 +24,7 @@ function createMockPrisma() {
         role: 'CAFE_OWNER',
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
+        refreshTokenHash: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -38,6 +39,7 @@ function createMockPrisma() {
         role: 'CAFE_OWNER',
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
+        refreshTokenHash: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -52,6 +54,7 @@ function createMockPrisma() {
         role: 'CAFE_OWNER',
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
+        refreshTokenHash: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -66,6 +69,7 @@ function createMockPrisma() {
         role: 'CUSTOMER',
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
+        refreshTokenHash: null,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -903,6 +907,7 @@ function createMockPrisma() {
           defaultPaymentMethod: data.defaultPaymentMethod || 'CASH_ON_DELIVERY',
           passwordResetTokenHash: data.passwordResetTokenHash ?? null,
           passwordResetExpiresAt: data.passwordResetExpiresAt ?? null,
+          refreshTokenHash: data.refreshTokenHash ?? null,
           isActive: data.isActive ?? true,
           createdAt: ts,
           updatedAt: ts,
@@ -1753,17 +1758,24 @@ function createMockPrisma() {
   return client;
 }
 
+const useRealDbInTests = process.env.USE_REAL_DB_TESTS === 'true';
+const shouldUseMockDb =
+  env.useMockDb || (env.nodeEnv === 'test' && !useRealDbInTests);
+
 let prisma;
-try {
-  if (env.nodeEnv === 'test' || !env.databaseUrl) {
-    throw new Error('Using in-memory store');
+if (shouldUseMockDb) {
+  prisma = createMockPrisma();
+} else {
+  if (!env.databaseUrl) {
+    throw new Error(
+      '[HomeCafe] DATABASE_URL is not configured. Set DATABASE_URL in backend/.env, or set USE_MOCK_DB=true for in-memory preview mode.'
+    );
   }
+  // Fail loudly if @prisma/client is missing or misconfigured instead of silently falling back.
   const { PrismaClient } = require('@prisma/client');
   prisma = new PrismaClient({
     log: env.nodeEnv === 'development' ? ['warn', 'error'] : ['error'],
   });
-} catch {
-  prisma = createMockPrisma();
 }
 
 module.exports = prisma;
