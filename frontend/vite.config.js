@@ -84,6 +84,26 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('three')) return 'vendor-three';
+          if (id.includes('leaflet') || id.includes('react-leaflet')) return 'vendor-leaflet';
+          if (id.includes('socket.io-client') || id.includes('engine.io-client')) {
+            return 'vendor-socket';
+          }
+          if (id.includes('react-router') || id.includes('react-dom') || id.includes('/react/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('axios') || id.includes('qrcode')) return 'vendor-utils';
+          return 'vendor-misc';
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3001,
