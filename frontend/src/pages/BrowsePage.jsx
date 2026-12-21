@@ -9,6 +9,7 @@ import LocationBar from '../components/common/LocationBar.jsx';
 import CafeCard from '../components/cafe/CafeCard.jsx';
 import PublicFoodCard from '../components/food/PublicFoodCard.jsx';
 import Pagination from '../components/common/Pagination.jsx';
+import { CardGridSkeleton, ErrorStatePanel } from '../components/common/ListState.jsx';
 
 const EMPTY_FILTERS = {
   categoryName: '',
@@ -333,13 +334,15 @@ function BrowsePage() {
       )}
 
       {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
+        <ErrorStatePanel
+          title="Could not load results"
+          message={error}
+          onRetry={() => setPage((p) => p)}
+        />
       )}
 
       {loading ? (
-        <p>Searching…</p>
+        <CardGridSkeleton count={6} />
       ) : results.length === 0 ? (
         <div className="empty-panel">
           <h3>Nothing matched</h3>
