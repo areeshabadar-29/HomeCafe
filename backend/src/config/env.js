@@ -13,6 +13,7 @@ const env = {
   clientUrl: process.env.CLIENT_URL || 'http://localhost:3000',
 
   databaseUrl: process.env.DATABASE_URL || '',
+  useMockDb: process.env.USE_MOCK_DB === 'true',
 
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET || fallbackAccessSecret,
@@ -36,6 +37,7 @@ const env = {
   superAdmin: {
     email: process.env.SUPER_ADMIN_EMAIL || '',
     passcode: process.env.SUPER_ADMIN_PASSCODE || '',
+    setupSecret: process.env.SUPER_ADMIN_SETUP_SECRET || '',
   },
 
   ai: {
