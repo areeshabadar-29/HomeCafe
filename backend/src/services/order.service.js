@@ -409,7 +409,6 @@ async function createOrder(
       fulfillmentType === 'DELIVERY' ? round2(Number(cafe.defaultDeliveryFee || 0)) : 0;
     const total = round2(Math.max(0, subtotal - discountAmount) + deliveryFee);
 
-    const existingCount = await tx.order.count({ where: { cafeId } });
     const initialStatus = cafe.autoAcceptOrders ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.PLACED;
     const provider = getPaymentProviderForMethod(resolvedPaymentMethod);
     const paymentIntent = await provider.createIntent({
@@ -419,34 +418,65 @@ async function createOrder(
       customerId,
     });
 
-    return tx.order.create({
-      data: {
-        orderNumber: 101 + existingCount,
-        customerId,
-        cafeId,
-        status: initialStatus,
-        fulfillmentType,
-        paymentMethod: resolvedPaymentMethod,
-        paymentStatus: paymentIntent.status,
-        paymentProvider: paymentIntent.provider,
-        paymentReference: paymentIntent.reference,
-        paidAt: paymentIntent.paidAt || null,
-        deliveryAddress: resolvedDeliveryAddress,
-        deliveryLat: resolvedDeliveryLat,
-        deliveryLng: resolvedDeliveryLng,
-        deliveryNote: resolvedDeliveryNote,
-        deliverySlot: deliverySlot || null,
-        scheduledDate: targetDate,
-        subtotal,
-        discountAmount,
-        deliveryFee,
-        total,
-        promoCode: activePromo ? activePromo.code : null,
-        notes,
-        items: { create: orderItemsData },
-      },
-      include: ORDER_INCLUDE,
-    });
+    // Allocate order numbers atomically per kitchen via Cafe.orderNumberSeq,
+    // retrying on P2002 if legacy rows sit ahead of the counter.
+    let createdOrder = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const bumpedCafe = await tx.cafe.update({
+        where: { id: cafeId },
+        data: { orderNumberSeq: { increment: 1 } },
+      });
+      const candidateOrderNumber = Number(bumpedCafe.orderNumberSeq || 101);
+      try {
+        createdOrder = await tx.order.create({
+          data: {
+            orderNumber: candidateOrderNumber,
+            customerId,
+            cafeId,
+            status: initialStatus,
+            fulfillmentType,
+            paymentMethod: resolvedPaymentMethod,
+            paymentStatus: paymentIntent.status,
+            paymentProvider: paymentIntent.provider,
+            paymentReference: paymentIntent.reference,
+            paidAt: paymentIntent.paidAt || null,
+            deliveryAddress: resolvedDeliveryAddress,
+            deliveryLat: resolvedDeliveryLat,
+            deliveryLng: resolvedDeliveryLng,
+            deliveryNote: resolvedDeliveryNote,
+            deliverySlot: deliverySlot || null,
+            scheduledDate: targetDate,
+            subtotal,
+            discountAmount,
+            deliveryFee,
+            total,
+            promoCode: activePromo ? activePromo.code : null,
+            notes,
+            items: { create: orderItemsData },
+          },
+          include: ORDER_INCLUDE,
+        });
+        break;
+      } catch (err) {
+        if (err?.code === 'P2002' && attempt < 4) {
+          // Advance counter past the current max orderNumber for this cafe
+          const highest = await tx.order.findFirst({
+            where: { cafeId },
+            orderBy: [{ orderNumber: 'desc' }],
+          });
+          if (highest?.orderNumber) {
+            await tx.cafe.update({
+              where: { id: cafeId },
+              data: { orderNumberSeq: Math.max(candidateOrderNumber, highest.orderNumber) },
+            });
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    return createdOrder;
   });
 
   const publicOrder = toPublicOrder(order);
