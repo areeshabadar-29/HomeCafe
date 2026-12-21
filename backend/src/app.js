@@ -35,30 +35,53 @@ app.set('trust proxy', 1);
 // --- Security & parsing middleware ---
 app.use(
   helmet({
-    contentSecurityPolicy: false,
+    frameguard: { action: 'deny' },
     crossOriginEmbedderPolicy: false,
-    xFrameOptions: false,
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*'],
+        frameAncestors: ["'none'"],
+        objectSrc: ["'none'"],
+      },
+    },
   })
 );
-const configuredOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  const currentEnv = process.env.NODE_ENV || env.nodeEnv;
+  const origins = (process.env.CLIENT_URL || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (origins.includes(origin)) {
+    return true;
+  }
+
+  // Fail closed in production: if CLIENT_URL is empty or origin is unlisted, reject.
+  if (currentEnv === 'production') {
+    return false;
+  }
+
+  // Allow local dev/test origins cleanly when CLIENT_URL is unset or using local ports.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (configuredOrigins.length === 0 || configuredOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      if (
-        env.nodeEnv === 'development' &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, false);
+      return callback(null, isOriginAllowed(origin));
     },
     credentials: true,
   })
