@@ -1,0 +1,465 @@
+// HomeCafe â€” Prisma schema
+// Provider: PostgreSQL (for Neon.tech + Render cloud deployment)
+
+generator client {
+  provider   = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS (SQL Server uses NVARCHAR + check/app validation when native enums
+// aren't supported, or Prisma maps string enums cleanly on SQL Server)
+// Note: Prisma SQL Server connector does not support native `enum` blocks;
+// using String fields with application/Zod validation guarantees smooth
+// `prisma db push` and `prisma migrate` on local SQL Server / SSMS!
+// ---------------------------------------------------------------------------
+
+// Role values: CUSTOMER | CAFE_OWNER | DRIVER | SUPER_ADMIN
+// CafeStatus values: PENDING | APPROVED | SUSPENDED
+// DriverApprovalStatus values: PENDING | APPROVED | REJECTED
+// PlanTier values: FREE | BASIC | PRO
+// OrderStatus values: PLACED | ACCEPTED | COOKING | READY | ASSIGNED | PICKED_UP | DELIVERED | CANCELLED | REJECTED
+// DeliveryStatus values: ASSIGNED | PICKED_UP | DELIVERED
+// DeliveryFeeStatus values: AGREED | PROPOSED | ACCEPTED | REJECTED
+// ConversationType values: CUSTOMER_OWNER | CUSTOMER_DRIVER
+// FulfillmentType values: DELIVERY | PICKUP
+// PaymentMethod values: CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
+// AddressLabel values: HOME | WORK | OTHER
+
+model User {
+  id                   String   @id @default(uuid())
+  name                 String
+  email                String   @unique
+  passwordHash         String
+  phone                String?
+  avatarUrl            String?
+  role                   String    @default("CUSTOMER") // CUSTOMER | CAFE_OWNER | DRIVER | SUPER_ADMIN
+  defaultPaymentMethod   String    @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
+  passwordResetTokenHash String?   @db.VarChar(128)
+  passwordResetExpiresAt DateTime?
+  refreshTokenHash       String?   @db.VarChar(128)
+  isActive               Boolean   @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  cafe                Cafe?                @relation("CafeOwner")
+  driverProfile       DriverProfile?
+  deliveryAssignments DeliveryAssignment[] @relation("DriverAssignments")
+  addresses           Address[]
+  orders              Order[]              @relation("CustomerOrders")
+  reviews             Review[]
+  favorites           Favorite[]
+  follows             Follow[]             @relation("FollowerUser")
+  notifications       Notification[]
+  appFeedbacks        AppFeedback[]
+  sentMessages        Message[]            @relation("SentMessages")
+  tiffinPasses        TiffinPass[]         @relation("CustomerTiffinPasses")
+
+  @@map("users")
+}
+
+model DriverProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  vehicleType    String   @default("BIKE") // BIKE | CAR | SCOOTER | BICYCLE | VAN
+  plateNumber    String   @db.VarChar(40)
+  approvalStatus String   @default("PENDING") // PENDING | APPROVED | REJECTED (global Super Admin approval)
+  isOnline       Boolean  @default(false)
+  lastLat        Float?
+  lastLng        Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cafeApprovals DriverCafeApproval[]
+
+  @@map("driver_profiles")
+}
+
+model DriverCafeApproval {
+  id              String   @id @default(uuid())
+  cafeId          String
+  driverProfileId String
+  status          String   @default("APPROVED") // APPROVED | REJECTED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  cafe          Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([cafeId, driverProfileId])
+  @@index([driverProfileId])
+  @@map("driver_cafe_approvals")
+}
+
+model Address {
+  id           String   @id @default(uuid())
+  userId       String
+  label        String   @default("HOME") // HOME | WORK | OTHER
+  addressText  String   @db.VarChar(500)
+  lat          Float?
+  lng          Float?
+  deliveryNote String?  @db.VarChar(500)
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Cafe {
+  id                 String    @id @default(uuid())
+  ownerId            String    @unique
+  name               String
+  slug               String    @unique
+  description        String?   @db.VarChar(2000)
+  cuisineTags        String?   @db.VarChar(500)
+  awningColor        String    @default("#C84B31")
+  popupNote          String?   @db.VarChar(500)
+  popupNoteUpdatedAt DateTime?
+  sceneConfig        String?   @db.VarChar(4000)
+  profileImageUrl    String?
+  bannerImageUrl     String?
+  locationText       String?
+  latitude           Float?
+  longitude          Float?
+  openingTime            String?
+  closingTime            String?
+  cutoffTime             String?
+  supportsDelivery       Boolean   @default(false)
+  supportsPickup         Boolean   @default(true)
+  defaultPrepTimeMinutes Int?
+  defaultQuantity        Int?
+  defaultDeliveryFee     Decimal   @default(0) @db.Decimal(10, 2)
+  autoAcceptOrders       Boolean   @default(false)
+  dailyOrderLimit        Int?
+  orderNumberSeq         Int       @default(100)
+  status                 String    @default("APPROVED") // PENDING | APPROVED | SUSPENDED
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  owner        User                  @relation("CafeOwner", fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  categories   Category[]
+  foods        Food[]
+  orders       Order[]
+  reviews      Review[]
+  favorites    Favorite[]
+  followers    Follow[]
+  subscription    Subscription?
+  payments        SubscriptionPayment[]
+  promotions      Promotion[]
+  driverApprovals DriverCafeApproval[]
+  tiffinPasses    TiffinPass[]
+
+  @@map("cafes")
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  cafeId    String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  cafe  Cafe   @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  foods Food[]
+
+  @@unique([cafeId, name])
+  @@map("categories")
+}
+
+model Food {
+  id                     String   @id @default(uuid())
+  cafeId                 String
+  categoryId             String?
+  name                   String
+  description            String?  @db.VarChar(2000)
+  imageUrl               String?
+  ingredients            String?  @db.VarChar(1000)
+  price                  Decimal  @db.Decimal(10, 2)
+  preparationTimeMinutes Int?
+  availableQuantity      Int      @default(0)
+  dailyCapacity          Int?
+  surplusDiscountPercent Int?
+  surplusExpiresAt       DateTime?
+  customizationConfig    String?   @db.VarChar(3000)
+  isEnabled              Boolean   @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  cafe       Cafe        @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  @@index([cafeId, isEnabled])
+  @@map("foods")
+}
+
+model Order {
+  id              String   @id @default(uuid())
+  orderNumber     Int      @default(101)
+  customerId      String
+  cafeId          String
+  status          String   @default("PLACED") // PLACED | ACCEPTED | COOKING | READY | DELIVERED | CANCELLED | REJECTED
+  fulfillmentType String   @default("PICKUP") // DELIVERY | PICKUP
+  paymentMethod   String   @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
+  deliveryAddress String?  @db.VarChar(500)
+  deliveryLat     Float?
+  deliveryLng     Float?
+  deliveryNote    String?  @db.VarChar(500)
+  deliverySlot    String?  @db.VarChar(120)
+  scheduledDate   String?  @db.VarChar(20)
+  subtotal        Decimal  @db.Decimal(10, 2)
+  discountAmount  Decimal  @default(0) @db.Decimal(10, 2)
+  deliveryFee     Decimal  @default(0) @db.Decimal(10, 2)
+  total           Decimal  @db.Decimal(10, 2)
+  promoCode        String?
+  notes            String?   @db.VarChar(500)
+  paymentStatus    String    @default("PENDING") // PENDING | AUTHORIZED | PAID | REFUNDED | FAILED
+  paymentProvider  String    @default("COD") // COD | SANDBOX
+  paymentReference String?   @db.VarChar(120)
+  paidAt           DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  customer           User                @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe               Cafe                @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items              OrderItem[]
+  reviews            Review[]
+  deliveryAssignment DeliveryAssignment?
+  conversations      Conversation[]
+
+  @@unique([cafeId, orderNumber])
+  @@index([cafeId])
+  @@index([customerId])
+  @@index([status])
+  @@index([cafeId, status])
+  @@map("orders")
+}
+
+model DeliveryAssignment {
+  id          String    @id @default(uuid())
+  orderId     String    @unique
+  driverId    String
+  status      String    @default("ASSIGNED") // ASSIGNED | PICKED_UP | DELIVERED
+  deliveryFee Decimal   @default(0) @db.Decimal(10, 2)
+  proposedFee Decimal?  @db.Decimal(10, 2)
+  feeStatus   String    @default("AGREED") // AGREED | PROPOSED | ACCEPTED | REJECTED
+  assignedAt  DateTime  @default(now())
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  driver User  @relation("DriverAssignments", fields: [driverId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([driverId])
+  @@map("delivery_assignments")
+}
+
+model Conversation {
+  id        String   @id @default(uuid())
+  orderId   String
+  type      String   // CUSTOMER_OWNER | CUSTOMER_DRIVER
+  createdAt DateTime @default(now())
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  messages Message[]
+
+  @@unique([orderId, type])
+  @@index([orderId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String    @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String    @db.VarChar(2000)
+  createdAt      DateTime  @default(now())
+  readAt         DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender       User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  foodId    String
+  quantity       Int
+  unitPrice      Decimal @db.Decimal(10, 2)
+  lineTotal      Decimal @db.Decimal(10, 2)
+  customizations String? @db.VarChar(1500)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  food  Food  @relation(fields: [foodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("order_items")
+}
+
+model Subscription {
+  id                 String   @id @default(uuid())
+  cafeId             String   @unique
+  plan               String   @default("FREE") // FREE | BASIC | PRO
+  monthlyOrderLimit  Int?     @default(30)
+  pricePerMonth      Decimal  @default(0) @db.Decimal(10, 2)
+  status             String   @default("ACTIVE")
+  currentPeriodStart DateTime @default(now())
+  currentPeriodEnd   DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  cafe     Cafe                  @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  payments SubscriptionPayment[]
+
+  @@map("subscriptions")
+}
+
+model SubscriptionPayment {
+  id             String   @id @default(uuid())
+  cafeId         String
+  subscriptionId String
+  plan           String
+  amount         Decimal  @db.Decimal(10, 2)
+  status         String   @default("PAID")
+  paymentMethod  String   @default("MOCK_CARD")
+  referenceCode  String
+  createdAt      DateTime @default(now())
+
+  cafe         Cafe         @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("subscription_payments")
+}
+
+model Promotion {
+  id              String   @id @default(uuid())
+  cafeId          String
+  code            String
+  title           String
+  discountPercent Int
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  cafe Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([cafeId, code])
+  @@map("promotions")
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  customerId    String
+  cafeId        String
+  foodId        String?
+  orderId       String?
+  rating        Int
+  servingRating Int?
+  tags          String?  @db.VarChar(300)
+  comment       String?  @db.VarChar(1000)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer User   @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe     Cafe   @relation(fields: [cafeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  food     Food?  @relation(fields: [foodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  order    Order? @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([cafeId])
+  @@index([foodId])
+  @@map("reviews")
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  cafeId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cafe Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, cafeId])
+  @@map("favorites")
+}
+
+model Follow {
+  id         String   @id @default(uuid())
+  followerId String
+  cafeId     String
+  createdAt  DateTime @default(now())
+
+  follower User @relation("FollowerUser", fields: [followerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cafe     Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([followerId, cafeId])
+  @@map("follows")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AppFeedback {
+  id        String   @id @default(uuid())
+  userId    String
+  userRole  String   @default("CUSTOMER") // CUSTOMER | CAFE_OWNER | SUPER_ADMIN
+  category  String   @default("SUGGESTION") // SUGGESTION | FEATURE_REQUEST | BUG | PRAISE
+  rating    Int      @default(5)
+  message   String   @db.VarChar(1500)
+  status    String   @default("NEW") // NEW | REVIEWED | PLANNED
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("app_feedback")
+}
+
+model TiffinPass {
+  id               String   @id @default(uuid())
+  customerId       String
+  cafeId           String
+  planType         String   // WEEKLY_5 | MONTHLY_20
+  mealSlot         String   @default("LUNCH") // LUNCH | DINNER
+  totalMeals       Int
+  remainingMeals   Int
+  pricePaid        Decimal  @db.Decimal(10, 2)
+  discountPercent  Int      @default(10)
+  skippedDates     String?  @db.VarChar(2000) // JSON array of YYYY-MM-DD
+  status           String   @default("ACTIVE") // ACTIVE | PAUSED | COMPLETED | CANCELLED
+  nextDeliveryDate String?  @db.VarChar(16)
+  notes            String?  @db.VarChar(500)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  customer User @relation("CustomerTiffinPasses", fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cafe     Cafe @relation(fields: [cafeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customerId, status])
+  @@index([cafeId, status])
+  @@map("tiffin_passes")
+}
