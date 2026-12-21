@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import addressApi from '../api/address.api';
 import useAuth from '../hooks/useAuth';
+import { ListRowSkeleton } from '../components/common/ListState.jsx';
 import {
   ADDRESS_LABEL_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
@@ -297,7 +298,7 @@ function AddressesPage() {
         )}
 
         {loading ? (
-          <p style={{ marginTop: '1rem' }}>Loading addresses…</p>
+          <ListRowSkeleton count={3} />
         ) : addresses.length === 0 && !showForm ? (
           <div className="empty-panel" style={{ marginTop: '1rem' }}>
             <p className="cafe-card__meta">No saved addresses yet.</p>
