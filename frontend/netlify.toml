@@ -1,0 +1,31 @@
+# Netlify deployment configuration for HomeCafe React PWA Frontend.
+# In Netlify site settings, set:
+#   Base directory: frontend
+#   Build command:  npm run build
+#   Publish dir:    dist
+#   Env var:        VITE_API_BASE_URL = https://<your-render-service>.onrender.com/api
+#   Env var:        VITE_SOCKET_URL   = https://<your-render-service>.onrender.com
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Optional same-origin API proxy (uncomment & replace YOUR-RENDER-APP to allow
+# HttpOnly refresh cookies even in Chrome Incognito / Safari strict privacy mode):
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR-RENDER-APP.onrender.com/api/:splat"
+#   status = 200
+#   force = true
+#
+# [[redirects]]
+#   from = "/uploads/*"
+#   to = "https://YOUR-RENDER-APP.onrender.com/uploads/:splat"
+#   status = 200
+#   force = true
+
+# Mandatory SPA fallback so refreshing React Router paths (/cafe/..., /owner/..., /admin) never 404s
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
