@@ -21,11 +21,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         working-directory: .
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Generate Prisma Client
         run: npx prisma generate
@@ -56,11 +55,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         working-directory: .
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Run ESLint
         run: npm run lint
