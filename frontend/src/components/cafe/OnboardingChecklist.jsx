@@ -5,9 +5,9 @@ function OnboardingChecklist({ cafe, foods = [], onNavigateTab, onReopenKitchen 
   const steps = [
     {
       id: 'dishes',
-      label: `Add 3 dishes to your menu (${Math.min(dishCount, 3)}/3 added)`,
-      done: dishCount >= 3,
-      actionLabel: dishCount === 0 ? 'Add dishes' : 'Add more dishes',
+      label: `Add at least 1 dish to your menu (${dishCount > 0 ? `${dishCount} added` : '0/1 added'})`,
+      done: dishCount >= 1,
+      actionLabel: dishCount === 0 ? 'Add first dish' : 'Add more dishes',
       onAction: () => onNavigateTab('menu'),
     },
     {
