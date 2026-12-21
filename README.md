@@ -7,6 +7,7 @@ HomeCafe connects neighborhood home cooks with students, commuters, and families
 ## Documentation Index
 
 - **[API Reference](docs/API_REFERENCE.md)** — All REST routes, roles, and example payloads
+- **[Cloud Deployment Guide (Neon + Render + Netlify)](docs/DEPLOYMENT.md)** — Step-by-step free 3-tier deployment
 - **[5-Minute Live Demo Script](docs/DEMO_SCRIPT.md)** — Step-by-step walkthrough (`Customer → Owner → Driver → Admin`)
 - **[Known Limitations & Roadmap](docs/KNOWN_LIMITATIONS.md)** — Honest engineering scope & production trade-offs
 
