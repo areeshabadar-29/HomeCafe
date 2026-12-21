@@ -42,6 +42,7 @@ model User {
   defaultPaymentMethod   String    @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY | JAZZCASH | EASYPAISA | CARD
   passwordResetTokenHash String?   @db.NVarChar(128)
   passwordResetExpiresAt DateTime?
+  refreshTokenHash       String?   @db.NVarChar(128)
   isActive               Boolean   @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
