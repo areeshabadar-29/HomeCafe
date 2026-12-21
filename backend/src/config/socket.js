@@ -67,21 +67,34 @@ function extractSocketToken(socket) {
 
 function initSocket(httpServer) {
   const io = new Server(httpServer, {
+    maxHttpBufferSize: 1e5, // 100 KB cap prevents WebSocket memory DoS
     cors: {
       origin: getAllowedCorsOrigin,
       credentials: true,
     },
   });
 
-  // Authenticate every incoming socket with the same JWT access token.
-  io.use((socket, next) => {
+  // Authenticate every incoming socket with the same JWT access token
+  // and verify the account has not been suspended.
+  io.use(async (socket, next) => {
     const token = extractSocketToken(socket);
     if (!token) {
       return next(new Error('Authentication required'));
     }
     try {
       const payload = verifyAccessToken(token);
-      socket.user = { id: payload.sub, email: payload.email, role: payload.role };
+      const userRecord = await prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, isActive: true, role: true },
+      });
+      if (!userRecord || userRecord.isActive === false) {
+        return next(new Error('Account is inactive or suspended'));
+      }
+      socket.user = {
+        id: payload.sub,
+        email: payload.email,
+        role: userRecord.role || payload.role,
+      };
       return next();
     } catch {
       return next(new Error('Invalid or expired access token'));
