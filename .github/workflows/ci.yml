@@ -1,0 +1,72 @@
+name: HomeCafe CI
+
+on:
+  push:
+    branches: ['main', 'master', 'feat/**']
+  pull_request:
+    branches: ['main', 'master']
+
+jobs:
+  backend:
+    name: Backend Lint & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Jest API & security test suite
+        env:
+          NODE_ENV: test
+          USE_MOCK_DB: 'true'
+          JWT_ACCESS_SECRET: ci-access-secret-do-not-use-in-prod-32chars
+          JWT_REFRESH_SECRET: ci-refresh-secret-do-not-use-in-prod-32chars
+          SUPER_ADMIN_SETUP_SECRET: ci-super-admin-setup-secret
+        run: npm test
+
+  frontend:
+    name: Frontend Lint, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Vitest & React Testing Library suite
+        run: npm test
+
+      - name: Build Vite production bundle
+        run: npm run build
