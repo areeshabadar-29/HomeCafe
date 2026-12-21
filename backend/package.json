@@ -10,6 +10,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:deploy:postgres": "prisma generate --schema=prisma/schema.postgres.prisma && prisma db push --schema=prisma/schema.postgres.prisma && node prisma/seed.js",
     "prisma:studio": "prisma studio",
     "lint": "eslint src",
     "test": "jest --runInBand --forceExit",
