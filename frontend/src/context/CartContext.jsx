@@ -1,5 +1,6 @@
 import { createContext, useState, useEffect, useCallback } from 'react';
 import { getLocalDateKey } from '../utils/storefront';
+import { LOGOUT_EVENT } from '../utils/storageCleanup';
 
 const STORAGE_KEY = 'homecafe_cart';
 const SAVED_TIFFINS_KEY = 'homecafe_saved_tiffins';
@@ -81,8 +82,28 @@ function CartProvider({ children }) {
   const [pendingSwitch, setPendingSwitch] = useState(null);
 
   useEffect(() => {
+    function handleLogoutReset() {
+      setCart(getEmptyCart());
+      setSavedTiffins([]);
+      setPendingSwitch(null);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(SAVED_TIFFINS_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    window.addEventListener(LOGOUT_EVENT, handleLogoutReset);
+    return () => window.removeEventListener(LOGOUT_EVENT, handleLogoutReset);
+  }, []);
+
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+      if (cart.items.length === 0 && !cart.cafeId) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+      }
     } catch {
       // Ignore storage errors
     }
@@ -90,7 +111,11 @@ function CartProvider({ children }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SAVED_TIFFINS_KEY, JSON.stringify(savedTiffins));
+      if (savedTiffins.length === 0) {
+        localStorage.removeItem(SAVED_TIFFINS_KEY);
+      } else {
+        localStorage.setItem(SAVED_TIFFINS_KEY, JSON.stringify(savedTiffins));
+      }
     } catch {
       // Ignore storage errors
     }
