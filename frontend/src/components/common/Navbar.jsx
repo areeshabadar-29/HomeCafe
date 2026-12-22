@@ -162,7 +162,7 @@ function Navbar() {
 
   async function handleLogout() {
     await logout();
-    navigate('/');
+    navigate('/login', { replace: true });
   }
 
   return (
