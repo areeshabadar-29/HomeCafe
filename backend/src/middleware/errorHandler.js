@@ -1,5 +1,6 @@
 // Last middleware in the chain (registered in app.js after all routes).
-// Sanitizes error responses so internal DB/stack details never leak in production.
+// Sanitizes error responses so raw stack traces, server paths, and DB internals
+// are NEVER leaked to HTTP clients in any environment (development or production).
 
 const env = require('../config/env');
 
@@ -35,15 +36,15 @@ function errorHandler(err, req, res, next) {
     message = 'Requested resource was not found.';
   }
 
+  // Log unexpected 500s to the server console only — NEVER include stack in HTTP JSON.
   if (env.nodeEnv === 'development' && statusCode === 500) {
-    console.error(err);
+    console.error('[HomeCafe Error]', err);
   }
 
   res.status(statusCode).json({
     success: false,
     message,
     details: err.details || undefined,
-    stack: env.nodeEnv === 'development' ? err.stack : undefined,
   });
 }
 
