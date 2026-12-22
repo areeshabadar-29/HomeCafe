@@ -1,6 +1,7 @@
 import { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import authApi from '../api/auth.api';
 import { setAccessToken, setRefreshHandler } from '../api/client';
+import { clearPrivateUserStorage, LOGOUT_EVENT } from '../utils/storageCleanup';
 
 const AuthContext = createContext(null);
 
@@ -64,6 +65,10 @@ function AuthProvider({ children }) {
       await authApi.logout();
     } finally {
       applySession(null);
+      clearPrivateUserStorage();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(LOGOUT_EVENT));
+      }
     }
   }, [applySession]);
 
