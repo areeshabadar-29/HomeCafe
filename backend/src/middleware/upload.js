@@ -5,12 +5,16 @@
 
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
 const multer = require('multer');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 
-const UPLOAD_ROOT = path.resolve(process.cwd(), env.uploadDir);
+// Vercel serverless filesystems are read-only outside /tmp
+const UPLOAD_ROOT = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'homecafe-uploads')
+  : path.resolve(process.cwd(), env.uploadDir);
 
 // Ensure the directory exists on boot rather than failing on first upload.
 fs.mkdirSync(UPLOAD_ROOT, { recursive: true });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCurrency } from '../../utils/format';
+import { resolveMediaUrl } from '../../utils/safeUrl';
 import {
   getEffectiveCustomOptions,
   normalizeCustomizations,
@@ -52,7 +53,7 @@ function PublicFoodCard({
         <Link to={`/foods/${food.id}`} className="food-card__link">
           {food.imageUrl ? (
             <img
-              src={food.imageUrl}
+              src={resolveMediaUrl(food.imageUrl)}
               alt={food.name}
               className="food-card__image"
               referrerPolicy="no-referrer"

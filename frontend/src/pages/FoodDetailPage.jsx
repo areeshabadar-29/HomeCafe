@@ -4,6 +4,7 @@ import discoveryApi from '../api/discovery.api';
 import cafeApi from '../api/cafe.api';
 import useAuth from '../hooks/useAuth';
 import { formatCurrency, formatDate } from '../utils/format';
+import { resolveMediaUrl } from '../utils/safeUrl';
 import {
   getEffectiveCustomOptions,
   normalizeCustomizations,
@@ -150,7 +151,7 @@ function FoodDetailPage() {
 
       {food.imageUrl && (
         <img
-          src={food.imageUrl}
+          src={resolveMediaUrl(food.imageUrl)}
           alt={food.name}
           className="profile-banner"
           referrerPolicy="no-referrer"

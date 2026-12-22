@@ -1,5 +1,6 @@
 import { formatCurrency } from '../../utils/format';
 import { formatCustomizationSummary } from '../../utils/storefront';
+import { resolveMediaUrl } from '../../utils/safeUrl';
 
 function CartLineItem({ item, totalForFoodInCart, onQuantityChange, onRemove }) {
   const customSummary = formatCustomizationSummary(item.customizations);
@@ -12,7 +13,7 @@ function CartLineItem({ item, totalForFoodInCart, onQuantityChange, onRemove }) 
     <div className="cart-line">
       {item.imageUrl && (
         <img
-          src={item.imageUrl}
+          src={resolveMediaUrl(item.imageUrl)}
           alt={item.name}
           className="cart-line__image"
           referrerPolicy="no-referrer"

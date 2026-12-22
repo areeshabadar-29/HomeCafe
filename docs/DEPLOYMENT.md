@@ -13,7 +13,28 @@ This 3-tier deployment is **100% free** (no credit card required), preserves you
 
 ---
 
-## Step 2 — Deploy Backend API + Socket.IO on Render (`https://render.com`)
+## Step 2 — Deploy Backend API (Choose Vercel for 100% Zero-Card, OR Render for Socket.IO)
+
+### Option 2A (100% Zero-Card, Fastest Cold Starts): Vercel (`https://vercel.com`)
+1. Sign in to **Vercel** with GitHub → **Add New → Project** → import **`areeshabadar-29/HomeCafe`**.
+2. Configure:
+   - **Root Directory**: `backend` *(click Edit next to Root Directory and pick `backend`)*
+   - **Framework Preset**: `Other`
+   - **Build Command**: `npm run prisma:deploy:postgres`
+3. Under **Environment Variables**, add:
+   - `NODE_ENV` = `production`
+   - `USE_MOCK_DB` = `false`
+   - `DATABASE_URL` = *(your Neon PostgreSQL connection string)*
+   - `CLIENT_URL` = `https://placeholder.netlify.app` *(update after Step 3!)*
+   - `COOKIE_SECURE` = `true`
+   - `JWT_ACCESS_SECRET` = *(32+ char random secret)*
+   - `JWT_REFRESH_SECRET` = *(different 32+ char random secret)*
+   - `SUPER_ADMIN_SETUP_SECRET` = *(random secret)*
+   - `PAYMENT_PROVIDER` = `sandbox`
+   - `AI_PROVIDER` = `mock`
+4. Click **Deploy** → copy your Vercel URL (e.g., `https://homecafe-api-xxxx.vercel.app`) and verify `/api/health`.
+
+### Option 2B (Includes Persistent Socket.IO): Render (`https://render.com`)
 
 1. Sign in to **Render.com** with GitHub.
 2. Click **New + → Web Service** → select your repository **`areeshabadar-29/HomeCafe`**.

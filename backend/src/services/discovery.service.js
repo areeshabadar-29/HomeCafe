@@ -7,6 +7,7 @@ const { toPublicCafe } = require('./cafe.service');
 const { toPublicFood } = require('./food.service');
 const reviewService = require('./review.service');
 const subscriptionService = require('./subscription.service');
+const { containsCI } = require('../utils/prismaSearch');
 
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
@@ -46,7 +47,7 @@ async function listCafes({
   const foodConditions = {
     isEnabled: true,
     ...(availableOnly ? { availableQuantity: { gt: 0 } } : {}),
-    ...(categoryName ? { category: { name: { contains: categoryName } } } : {}),
+    ...(categoryName ? { category: { name: containsCI(categoryName) } } : {}),
     ...(minPrice !== undefined || maxPrice !== undefined
       ? {
           price: {
@@ -68,9 +69,9 @@ async function listCafes({
     ...(cuisineTerm
       ? {
           OR: [
-            { cuisineTags: { contains: cuisineTerm } },
-            { foods: { some: { isEnabled: true, category: { name: { contains: cuisineTerm } } } } },
-            { foods: { some: { isEnabled: true, name: { contains: cuisineTerm } } } },
+            { cuisineTags: containsCI(cuisineTerm) },
+            { foods: { some: { isEnabled: true, category: { name: containsCI(cuisineTerm) } } } },
+            { foods: { some: { isEnabled: true, name: containsCI(cuisineTerm) } } },
           ],
         }
       : {}),
@@ -79,12 +80,12 @@ async function listCafes({
           AND: [
             {
               OR: [
-                { name: { contains: search } },
-                { description: { contains: search } },
-                { locationText: { contains: search } },
-                { cuisineTags: { contains: search } },
-                { owner: { name: { contains: search } } },
-                { foods: { some: { isEnabled: true, name: { contains: search } } } },
+                { name: containsCI(search) },
+                { description: containsCI(search) },
+                { locationText: containsCI(search) },
+                { cuisineTags: containsCI(search) },
+                { owner: { name: containsCI(search) } },
+                { foods: { some: { isEnabled: true, name: containsCI(search) } } },
               ],
             },
           ],
@@ -195,13 +196,13 @@ async function searchFoods({
           surplusExpiresAt: { gt: now },
         }
       : {}),
-    ...(categoryName ? { category: { name: { contains: categoryName } } } : {}),
+    ...(categoryName ? { category: { name: containsCI(categoryName) } } : {}),
     ...(search
       ? {
           OR: [
-            { name: { contains: search } },
-            { description: { contains: search } },
-            { ingredients: { contains: search } },
+            { name: containsCI(search) },
+            { description: containsCI(search) },
+            { ingredients: containsCI(search) },
           ],
         }
       : {}),

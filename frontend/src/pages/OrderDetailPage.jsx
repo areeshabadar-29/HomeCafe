@@ -15,6 +15,7 @@ const LiveDeliveryMap = lazy(() => import('../components/order/LiveDeliveryMap.j
 import { emitOrderReadyAlert } from '../components/order/OrderNotificationWatcher.jsx';
 import { canCustomerCancel } from '../utils/orderStatus';
 import { formatCurrency, formatDate } from '../utils/format';
+import { resolveMediaUrl } from '../utils/safeUrl';
 import { formatCustomizationSummary, buildReorderCartItems } from '../utils/storefront';
 import {
   formatPaymentMethod,
@@ -683,7 +684,7 @@ function OrderDetailPage() {
                   <div key={item.id} className="cart-line">
                     {item.imageUrl && (
                       <img
-                        src={item.imageUrl}
+                        src={resolveMediaUrl(item.imageUrl)}
                         alt={item.name}
                         className="cart-line__image"
                         referrerPolicy="no-referrer"

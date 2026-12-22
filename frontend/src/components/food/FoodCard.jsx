@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { formatCurrency } from '../../utils/format';
+import { resolveMediaUrl } from '../../utils/safeUrl';
 
 function FoodCard({
   food,
@@ -82,7 +83,7 @@ function FoodCard({
     <article className={`food-card ${food.isEnabled ? '' : 'food-card--disabled'}`}>
       {food.imageUrl ? (
         <img
-          src={food.imageUrl}
+          src={resolveMediaUrl(food.imageUrl)}
           alt={food.name}
           className="food-card__image"
           referrerPolicy="no-referrer"

@@ -6,6 +6,7 @@ const { ROLES } = require('../constants/roles');
 const { CAFE_STATUS, PLAN_CATALOG } = require('../constants/plans');
 const { ORDER_STATUS } = require('../constants/orderStatus');
 const subscriptionService = require('./subscription.service');
+const { containsCI } = require('../utils/prismaSearch');
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -123,10 +124,10 @@ async function listAllCafes({ status, plan, area, search } = {}) {
         ...(search
           ? {
               OR: [
-                { name: { contains: search } },
-                { slug: { contains: search } },
-                { locationText: { contains: search } },
-                { owner: { name: { contains: search } } },
+                { name: containsCI(search) },
+                { slug: containsCI(search) },
+                { locationText: containsCI(search) },
+                { owner: { name: containsCI(search) } },
               ],
             }
           : {}),
