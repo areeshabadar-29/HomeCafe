@@ -22,7 +22,8 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const email = String(req.body?.email || '').trim().toLowerCase();
+    const rawEmail = req.body?.email;
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : 'non-string';
     return `${req.ip}:${email}`;
   },
   message: {
