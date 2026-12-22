@@ -5,6 +5,7 @@ import { useSocket } from '../context/SocketContext.jsx';
 import OrderStatusBadge from '../components/order/OrderStatusBadge.jsx';
 import OrderChatPanel from '../components/chat/OrderChatPanel.jsx';
 import { formatCurrency, formatDate } from '../utils/format';
+import { toSafePhoneHref } from '../utils/safeUrl';
 import { formatPaymentMethod, formatPaymentStatus } from '../utils/savedDetails';
 
 const VEHICLE_OPTIONS = [
@@ -421,7 +422,7 @@ function DriverDashboardPage() {
                     <strong>{d.cafe?.name}</strong>
                     <p>{d.cafe?.address || 'Kitchen address not specified'}</p>
                     {d.cafe?.ownerPhone && (
-                      <a href={`tel:${d.cafe.ownerPhone}`} className="text-link">
+                      <a href={toSafePhoneHref(d.cafe.ownerPhone)} className="text-link">
                         Call kitchen: {d.cafe.ownerPhone}
                       </a>
                     )}
@@ -435,7 +436,7 @@ function DriverDashboardPage() {
                       <p className="cafe-card__meta">Note: {d.customer.deliveryNote}</p>
                     )}
                     {d.customer?.phone && (
-                      <a href={`tel:${d.customer.phone}`} className="text-link">
+                      <a href={toSafePhoneHref(d.customer.phone)} className="text-link">
                         Call customer: {d.customer.phone}
                       </a>
                     )}
