@@ -3,8 +3,15 @@ import { useNavigate, Link } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getFriendlyError } from '../utils/friendlyError';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+import {
+  EMAIL_HTML_PATTERN,
+  PHONE_HTML_PATTERN,
+  PLATE_REGEX,
+  PLATE_HTML_PATTERN,
+  BOUNDS,
+  validateEmailAddress,
+  validatePhoneNumber,
+} from '../utils/validation';
 
 const VEHICLE_OPTIONS = [
   { value: 'BIKE', label: 'Motorbike' },
@@ -28,14 +35,48 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
     vehicleType: 'BIKE',
     plateNumber: '',
   });
-  const [emailError, setEmailError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({
+    name: '',
+    email: '',
+    password: '',
+    phone: '',
+    plateNumber: '',
+  });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  function validateEmail(value) {
+  function validateField(fieldName, value, role = form.role) {
     const trimmed = String(value || '').trim();
-    if (!trimmed || !EMAIL_PATTERN.test(trimmed)) {
-      return t('invalidEmailError');
+    if (fieldName === 'name') {
+      if (trimmed.length < BOUNDS.NAME_MIN || trimmed.length > BOUNDS.NAME_MAX) {
+        return `Name must be between ${BOUNDS.NAME_MIN} and ${BOUNDS.NAME_MAX} characters.`;
+      }
+      return '';
+    }
+    if (fieldName === 'email') {
+      return validateEmailAddress(trimmed) ? '' : t('invalidEmailError');
+    }
+    if (fieldName === 'password') {
+      if (value.length < BOUNDS.PASSWORD_MIN) {
+        return t('resetTooShortError');
+      }
+      if (value.length > BOUNDS.PASSWORD_MAX) {
+        return `Password must be at most ${BOUNDS.PASSWORD_MAX} characters.`;
+      }
+      return '';
+    }
+    if (fieldName === 'phone') {
+      const isDriver = role === 'DRIVER';
+      if (!validatePhoneNumber(trimmed, { required: isDriver })) {
+        return 'Enter a valid phone number (e.g. 0300-1234567 or +92 300 1234567).';
+      }
+      return '';
+    }
+    if (fieldName === 'plateNumber' && role === 'DRIVER') {
+      if (!PLATE_REGEX.test(trimmed)) {
+        return 'Enter a valid vehicle plate number (e.g. LEB-4821).';
+      }
+      return '';
     }
     return '';
   }
@@ -43,29 +84,34 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
   function handleChange(e) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
-    if (name === 'email' && emailError) {
-      setEmailError('');
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
     }
     if (error) setError('');
   }
 
-  function handleEmailBlur() {
-    if (!form.email.trim()) return;
-    setEmailError(validateEmail(form.email));
+  function handleFieldBlur(fieldName) {
+    if (!form[fieldName] && fieldName !== 'email') return;
+    setFieldErrors((prev) => ({
+      ...prev,
+      [fieldName]: validateField(fieldName, form[fieldName]),
+    }));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
 
-    const nextEmailErr = validateEmail(form.email);
-    if (nextEmailErr) {
-      setEmailError(nextEmailErr);
-      return;
-    }
+    const nextErrors = {
+      name: validateField('name', form.name),
+      email: validateField('email', form.email),
+      password: validateField('password', form.password),
+      phone: validateField('phone', form.phone),
+      plateNumber: validateField('plateNumber', form.plateNumber),
+    };
+    setFieldErrors(nextErrors);
 
-    if (form.password.length < 8) {
-      setError(t('resetTooShortError'));
+    if (Object.values(nextErrors).some(Boolean)) {
       return;
     }
 
@@ -73,7 +119,10 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
     try {
       const user = await register({
         ...form,
+        name: form.name.trim(),
         email: form.email.trim(),
+        phone: form.phone.trim(),
+        plateNumber: form.plateNumber.trim(),
       });
       if (user.role === 'CAFE_OWNER') {
         navigate('/cafe/create', { replace: true });
@@ -123,7 +172,25 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
 
         <form onSubmit={handleSubmit} noValidate>
           <label htmlFor="name">{t('fullNameLabel')}</label>
-          <input id="name" name="name" required value={form.name} onChange={handleChange} />
+          <input
+            id="name"
+            name="name"
+            type="text"
+            autoComplete="name"
+            required
+            minLength={BOUNDS.NAME_MIN}
+            maxLength={BOUNDS.NAME_MAX}
+            className={fieldErrors.name ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(fieldErrors.name)}
+            value={form.name}
+            onChange={handleChange}
+            onBlur={() => handleFieldBlur('name')}
+          />
+          {fieldErrors.name && (
+            <p role="alert" className="field-inline-error">
+              {fieldErrors.name}
+            </p>
+          )}
 
           <label htmlFor="email">{t('emailLabel')}</label>
           <input
@@ -132,16 +199,18 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
             type="email"
             autoComplete="email"
             placeholder="name@example.com"
-            className={emailError ? 'input-invalid' : undefined}
-            aria-invalid={Boolean(emailError)}
+            pattern={EMAIL_HTML_PATTERN}
+            maxLength={BOUNDS.EMAIL_MAX}
+            className={fieldErrors.email ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(fieldErrors.email)}
             required
             value={form.email}
             onChange={handleChange}
-            onBlur={handleEmailBlur}
+            onBlur={() => handleFieldBlur('email')}
           />
-          {emailError && (
+          {fieldErrors.email && (
             <p role="alert" className="field-inline-error">
-              {emailError}
+              {fieldErrors.email}
             </p>
           )}
 
@@ -150,11 +219,21 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
             id="password"
             name="password"
             type="password"
+            autoComplete="new-password"
             required
-            minLength={8}
+            minLength={BOUNDS.PASSWORD_MIN}
+            maxLength={BOUNDS.PASSWORD_MAX}
+            className={fieldErrors.password ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(fieldErrors.password)}
             value={form.password}
             onChange={handleChange}
+            onBlur={() => handleFieldBlur('password')}
           />
+          {fieldErrors.password && (
+            <p role="alert" className="field-inline-error">
+              {fieldErrors.password}
+            </p>
+          )}
 
           <label htmlFor="phone">
             {t('phoneLabel')} {form.role === 'DRIVER' ? t('phoneDriverHint') : t('phoneOptionalHint')}
@@ -162,11 +241,24 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
           <input
             id="phone"
             name="phone"
+            type="tel"
+            autoComplete="tel"
             required={form.role === 'DRIVER'}
+            pattern={PHONE_HTML_PATTERN}
+            minLength={BOUNDS.PHONE_MIN}
+            maxLength={BOUNDS.PHONE_MAX}
             placeholder="03XX-XXXXXXX"
+            className={fieldErrors.phone ? 'input-invalid' : undefined}
+            aria-invalid={Boolean(fieldErrors.phone)}
             value={form.phone}
             onChange={handleChange}
+            onBlur={() => handleFieldBlur('phone')}
           />
+          {fieldErrors.phone && (
+            <p role="alert" className="field-inline-error">
+              {fieldErrors.phone}
+            </p>
+          )}
 
           {form.role === 'DRIVER' && (
             <>
@@ -188,11 +280,23 @@ function RegisterPage({ defaultRole = 'CUSTOMER' }) {
               <input
                 id="plateNumber"
                 name="plateNumber"
+                type="text"
                 required
+                minLength={3}
+                maxLength={20}
+                pattern={PLATE_HTML_PATTERN}
                 placeholder="e.g. LEB-4821"
+                className={fieldErrors.plateNumber ? 'input-invalid' : undefined}
+                aria-invalid={Boolean(fieldErrors.plateNumber)}
                 value={form.plateNumber}
                 onChange={handleChange}
+                onBlur={() => handleFieldBlur('plateNumber')}
               />
+              {fieldErrors.plateNumber && (
+                <p role="alert" className="field-inline-error">
+                  {fieldErrors.plateNumber}
+                </p>
+              )}
             </>
           )}
 
