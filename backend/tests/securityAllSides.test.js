@@ -126,4 +126,59 @@ describe('Full-stack security hardening (Headers, Sanitization, DoS Limits, Secr
       contains: 'biryani',
     });
   });
+
+  test('rejects NoSQL operator injection payload on /api/auth/login with clean 400 (not 500) and zero stack trace', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send({
+        email: { $ne: null },
+        password: { $ne: null },
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.stack).toBeUndefined();
+  });
+
+  test('enforces strict Address IDOR ownership (returns 403 when another user edits or deletes)', async () => {
+    const ownerAuth = await authHeaderForUserId(SEED_IDS.ownerId);
+    const customerAuth = await authHeaderForUserId(SEED_IDS.customerId);
+
+    // Customer creates a saved address
+    const created = await request(app)
+      .post('/api/addresses')
+      .set('Authorization', customerAuth)
+      .send({
+        label: 'HOME',
+        addressText: 'House 77, Gulberg III, Lahore',
+        lat: 31.5102,
+        lng: 74.3441,
+      });
+    expect(created.status).toBe(201);
+    const addressId = created.body.data.address.id;
+
+    // Different user tries to update, set default, or delete it -> strictly 403 Forbidden
+    const patchRes = await request(app)
+      .patch(`/api/addresses/${addressId}`)
+      .set('Authorization', ownerAuth)
+      .send({ addressText: 'Tampered Address 999' });
+    expect(patchRes.status).toBe(403);
+
+    const defRes = await request(app)
+      .patch(`/api/addresses/${addressId}/default`)
+      .set('Authorization', ownerAuth);
+    expect(defRes.status).toBe(403);
+
+    const delRes = await request(app)
+      .delete(`/api/addresses/${addressId}`)
+      .set('Authorization', ownerAuth);
+    expect(delRes.status).toBe(403);
+
+    // Original owner can still delete their own address
+    const ownDelRes = await request(app)
+      .delete(`/api/addresses/${addressId}`)
+      .set('Authorization', customerAuth);
+    expect(ownDelRes.status).toBe(200);
+  });
 });
