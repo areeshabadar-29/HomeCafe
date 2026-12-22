@@ -1615,10 +1615,18 @@ function createMockPrisma() {
         const found = store.addresses.find((a) => matchWhere(a, where, 'address'));
         return found ? { ...found } : null;
       },
+      findFirst: async ({ where, orderBy } = {}) => {
+        let list = store.addresses.filter((a) => matchWhere(a, where, 'address'));
+        list = sortItems(list, orderBy);
+        return list[0] ? { ...list[0] } : null;
+      },
       findMany: async ({ where, orderBy } = {}) => {
         let list = store.addresses.filter((a) => matchWhere(a, where, 'address'));
         list = sortItems(list, orderBy);
         return list.map((a) => ({ ...a }));
+      },
+      count: async ({ where } = {}) => {
+        return store.addresses.filter((a) => matchWhere(a, where, 'address')).length;
       },
       create: async ({ data }) => {
         const ts = new Date();
@@ -1636,6 +1644,41 @@ function createMockPrisma() {
         };
         store.addresses.push(entry);
         return { ...entry };
+      },
+      update: async ({ where, data }) => {
+        const idx = store.addresses.findIndex((a) => matchWhere(a, where, 'address'));
+        if (idx === -1) {
+          const e = new Error('Address not found');
+          e.code = 'P2025';
+          throw e;
+        }
+        store.addresses[idx] = {
+          ...store.addresses[idx],
+          ...data,
+          updatedAt: new Date(),
+        };
+        return { ...store.addresses[idx] };
+      },
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        const ts = new Date();
+        for (let i = 0; i < store.addresses.length; i += 1) {
+          if (matchWhere(store.addresses[i], where, 'address')) {
+            store.addresses[i] = { ...store.addresses[i], ...data, updatedAt: ts };
+            count += 1;
+          }
+        }
+        return { count };
+      },
+      delete: async ({ where }) => {
+        const idx = store.addresses.findIndex((a) => matchWhere(a, where, 'address'));
+        if (idx === -1) {
+          const e = new Error('Address not found');
+          e.code = 'P2025';
+          throw e;
+        }
+        const [removed] = store.addresses.splice(idx, 1);
+        return { ...removed };
       },
     },
 
