@@ -12,6 +12,7 @@ import { OwnerSidebarProvider } from './context/OwnerSidebarContext.jsx';
 import ProtectedRoute from './components/common/ProtectedRoute.jsx';
 import Navbar from './components/common/Navbar.jsx';
 import PwaStatusBanner from './components/common/PwaStatusBanner.jsx';
+import ForbiddenNotice from './components/common/ForbiddenNotice.jsx';
 import UndoSnackbar from './components/common/UndoSnackbar.jsx';
 import { RouteSkeleton } from './components/common/ListState.jsx';
 import CartSwitchBanner from './components/cart/CartSwitchBanner.jsx';
@@ -64,6 +65,7 @@ function App() {
                         </a>
                         <Navbar />
                         <PwaStatusBanner />
+                        <ForbiddenNotice />
                         <CartSwitchBanner />
                         <OrderNotificationWatcher />
                         <main id="main-content" className="app-main" tabIndex={-1}>
