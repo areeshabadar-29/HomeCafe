@@ -33,3 +33,9 @@ export function resolveMediaUrl(rawUrl, fallback = '') {
   }
   return safe;
 }
+
+export function toSafePhoneHref(rawPhone) {
+  if (!rawPhone || typeof rawPhone !== 'string') return '#';
+  const cleaned = rawPhone.replace(/[^\d+\-\s()]/g, '').trim();
+  return cleaned ? `tel:${cleaned}` : '#';
+}
