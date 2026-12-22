@@ -3,8 +3,7 @@ import { useNavigate, Link, useLocation } from 'react-router-dom';
 import useAuth from '../hooks/useAuth';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getFriendlyError } from '../utils/friendlyError';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+import { EMAIL_HTML_PATTERN, BOUNDS, validateEmailAddress } from '../utils/validation';
 
 function LoginPage() {
   const { login } = useAuth();
@@ -19,8 +18,7 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   function validateEmailValue(value) {
-    const trimmed = String(value || '').trim();
-    if (!trimmed || !EMAIL_PATTERN.test(trimmed)) {
+    if (!validateEmailAddress(value)) {
       return t('invalidEmailError');
     }
     return '';
@@ -88,6 +86,9 @@ function LoginPage() {
             name="email"
             type="email"
             autoComplete="email"
+            required
+            pattern={EMAIL_HTML_PATTERN}
+            maxLength={BOUNDS.EMAIL_MAX}
             placeholder="name@example.com"
             className={fieldErrors.email ? 'input-invalid' : undefined}
             aria-invalid={Boolean(fieldErrors.email)}
@@ -112,6 +113,9 @@ function LoginPage() {
             name="password"
             type="password"
             autoComplete="current-password"
+            required
+            minLength={1}
+            maxLength={BOUNDS.PASSWORD_MAX}
             className={fieldErrors.password ? 'input-invalid' : undefined}
             aria-invalid={Boolean(fieldErrors.password)}
             value={form.password}
