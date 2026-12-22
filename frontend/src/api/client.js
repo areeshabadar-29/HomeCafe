@@ -3,6 +3,7 @@
 // base URL are handled in exactly one place.
 
 import axios from 'axios';
+import { FORBIDDEN_EVENT } from '../utils/storageCleanup';
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -70,6 +71,13 @@ client.interceptors.response.use(
       } catch {
         // fall through to reject with the original error
       }
+    }
+
+    if (error.response?.status === 403 && typeof window !== 'undefined') {
+      const msg =
+        error.response?.data?.message ||
+        'Access denied (403): you do not have permission to perform this action.';
+      window.dispatchEvent(new CustomEvent(FORBIDDEN_EVENT, { detail: { message: msg } }));
     }
 
     return Promise.reject(error);
