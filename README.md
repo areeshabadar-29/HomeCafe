@@ -29,7 +29,7 @@ All docs and configs use one consistent port pairing:
 - **Backend API & Socket.IO**: `http://localhost:3000` (`PORT=3000`)
 - **Frontend Dev Server (Vite)**: `http://localhost:3001` (`CLIENT_URL=http://localhost:3001`)
 
-### 1. Create the database in SQL Server (SSMS)
+### 1. Create the database & least-privilege DB user (SQL Server / Neon)
 
 Open SQL Server Management Studio (SSMS), connect to your local SQL Server instance, and run:
 
@@ -37,7 +37,9 @@ Open SQL Server Management Studio (SSMS), connect to your local SQL Server insta
 CREATE DATABASE homecafe;
 ```
 
-Make sure **TCP/IP** is enabled on port `1433` in SQL Server Configuration Manager and Mixed Mode authentication is enabled if using a SQL login.
+Then create a dedicated **least-privilege application user** (`homecafe_app`, granted strictly `db_datareader` + `db_datawriter` on `homecafe` only — never `sa` / `sysadmin`) using **[backend/prisma/create-least-privilege-user.sql](backend/prisma/create-least-privilege-user.sql)** (which includes scripts for both SQL Server and Neon PostgreSQL).
+
+Make sure **TCP/IP** is enabled on port `1433` in SQL Server Configuration Manager and Mixed Mode authentication is enabled.
 
 ### 2. Configure environment variables
 
@@ -48,7 +50,7 @@ PORT=3000
 NODE_ENV=development
 CLIENT_URL=http://localhost:3001
 USE_MOCK_DB=false
-DATABASE_URL="sqlserver://localhost:1433;database=homecafe;user=sa;password=YOUR_PASSWORD;encrypt=true;trustServerCertificate=true"
+DATABASE_URL="sqlserver://localhost:1433;database=homecafe;user=homecafe_app;password=YOUR_APP_DB_PASSWORD;encrypt=true;trustServerCertificate=true"
 JWT_ACCESS_SECRET=replace-with-a-long-random-secret
 JWT_REFRESH_SECRET=replace-with-another-long-random-secret
 SUPER_ADMIN_SETUP_SECRET=replace-with-one-time-admin-setup-secret
