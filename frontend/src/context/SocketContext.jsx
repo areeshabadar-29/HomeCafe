@@ -12,6 +12,17 @@ const SocketContext = createContext({
   refreshUnread: () => {},
 });
 
+function isSocketDisabled() {
+  const explicit = String(import.meta.env.VITE_SOCKET_URL || '').trim().toLowerCase();
+  if (explicit === 'none' || explicit === 'false' || explicit === 'off') return true;
+  if (!explicit) {
+    const apiBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().toLowerCase();
+    // Vercel serverless functions do not hold persistent WebSockets; fall back cleanly to polling
+    if (apiBase.includes('.vercel.app')) return true;
+  }
+  return false;
+}
+
 function resolveSocketUrl() {
   const explicit = import.meta.env.VITE_SOCKET_URL;
   if (explicit) return explicit;
@@ -57,7 +68,7 @@ function SocketProvider({ children }) {
   }, [refreshUnread]);
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
+    if (!isAuthenticated || !token || isSocketDisabled()) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
