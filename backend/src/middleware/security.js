@@ -1,11 +1,16 @@
 // Lightweight, O(n) single-pass security middleware:
 // - Blocks HTTP Parameter Pollution (HPP) on query strings
 // - Strips prototype-pollution keys (__proto__, constructor, prototype)
+// - Strips NoSQL query operator keys starting with '$' or containing '.'
 // - Strips NUL bytes (\0) from incoming string inputs
 // - Sets no-store cache headers on private/authenticated API routes
 // - Adds Permissions-Policy & cross-domain policy headers
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isUnsafeKey(key) {
+  return FORBIDDEN_KEYS.has(key) || key.startsWith('$') || key.includes('.');
+}
 
 function cleanValue(value, depth = 0) {
   if (depth > 12 || value == null) return value;
@@ -19,9 +24,11 @@ function cleanValue(value, depth = 0) {
   }
 
   if (typeof value === 'object') {
-    const cleaned = Object.create(null);
+    // Use a normal plain object (never Object.create(null)) so downstream
+    // helpers like String()/Zod/Express never throw TypeError on prototype-less objects.
+    const cleaned = {};
     for (const [key, val] of Object.entries(value)) {
-      if (FORBIDDEN_KEYS.has(key)) continue;
+      if (isUnsafeKey(key)) continue;
       cleaned[key] = cleanValue(val, depth + 1);
     }
     return cleaned;
@@ -35,14 +42,19 @@ function sanitizeInput(req, res, next) {
   if (req.query && typeof req.query === 'object') {
     const safeQuery = {};
     for (const [key, rawVal] of Object.entries(req.query)) {
-      if (FORBIDDEN_KEYS.has(key)) continue;
+      if (isUnsafeKey(key)) continue;
       const scalar = Array.isArray(rawVal) ? rawVal[rawVal.length - 1] : rawVal;
-      safeQuery[key] = typeof scalar === 'string' ? scalar.replace(/\0/g, '') : scalar;
+      safeQuery[key] =
+        typeof scalar === 'string'
+          ? scalar.replace(/\0/g, '')
+          : typeof scalar === 'object'
+            ? cleanValue(scalar, 1)
+            : scalar;
     }
     req.query = safeQuery;
   }
 
-  // 2) Strip prototype-pollution keys & NUL bytes from req.body
+  // 2) Strip prototype-pollution keys, NoSQL operators ($ / .), & NUL bytes from req.body
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
     req.body = cleanValue(req.body, 0);
   }
