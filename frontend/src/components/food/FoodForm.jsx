@@ -361,6 +361,29 @@ function FoodForm({
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    const trimmedName = form.name.trim();
+    const numericPrice = Number(form.price);
+    const numericQty = form.availableQuantity !== '' ? Number(form.availableQuantity) : 0;
+    const numericPrep = form.preparationTimeMinutes !== '' ? Number(form.preparationTimeMinutes) : 0;
+
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setError('Dish name must be between 2 and 100 characters.');
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 1 || numericPrice > 500000) {
+      setError('Price must be between PKR 1 and PKR 500,000.');
+      return;
+    }
+    if (!quickMode && (!Number.isFinite(numericQty) || numericQty < 0 || numericQty > 10000)) {
+      setError('Available quantity must be between 0 and 10,000.');
+      return;
+    }
+    if (!quickMode && (!Number.isFinite(numericPrep) || numericPrep < 0 || numericPrep > 480)) {
+      setError('Preparation time must be between 0 and 480 minutes.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (quickMode && !isEditing) {
@@ -499,6 +522,8 @@ function FoodForm({
         id="food-name"
         name="name"
         required
+        minLength={2}
+        maxLength={100}
         placeholder={t('dishNamePlaceholder')}
         value={form.name}
         onFocus={() => setActiveField('name')}
@@ -514,7 +539,8 @@ function FoodForm({
             name="price"
             type="number"
             step="0.01"
-            min="0.01"
+            min="1"
+            max="500000"
             required
             placeholder={t('dishPricePlaceholder')}
             value={form.price}
@@ -530,6 +556,7 @@ function FoodForm({
             id="food-description"
             name="description"
             rows={3}
+            maxLength={1000}
             value={form.description}
             onFocus={() => setActiveField('description')}
             onChange={handleChange}
@@ -540,6 +567,7 @@ function FoodForm({
             ref={ingredientsInputRef}
             id="food-ingredients"
             name="ingredients"
+            maxLength={500}
             placeholder="chicken, rice, onions, tomatoes"
             value={form.ingredients}
             onFocus={() => setActiveField('ingredients')}
@@ -566,7 +594,8 @@ function FoodForm({
                 name="price"
                 type="number"
                 step="0.01"
-                min="0.01"
+                min="1"
+                max="500000"
                 required
                 placeholder={t('dishPricePlaceholder')}
                 value={form.price}
@@ -581,6 +610,7 @@ function FoodForm({
                 name="preparationTimeMinutes"
                 type="number"
                 min="0"
+                max="480"
                 value={form.preparationTimeMinutes}
                 onChange={handleChange}
               />
@@ -594,6 +624,7 @@ function FoodForm({
             name="availableQuantity"
             type="number"
             min="0"
+            max="10000"
             value={form.availableQuantity}
             onFocus={() => setActiveField('availableQuantity')}
             onChange={handleChange}
